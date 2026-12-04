@@ -170,6 +170,13 @@
 <script>
 const KEY = 'kandyPool.v1';
 let db = load();
+// Starting roster: added once on any device that has no players yet
+const STARTERS = ['Stuart','Scott'];
+if (!db.players.length && !db.seeded){
+  db.players = STARTERS.map(n => ({id: 'p-' + n.toLowerCase(), name: n, joined: new Date().toISOString().slice(0,10)}));
+  db.seeded = true;
+  try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(e){}
+}
 let pickW = null, pickL = null, curProfile = null;
 
 function load(){
