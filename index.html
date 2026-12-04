@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kandy Pool League</title>
+<meta name="theme-color" content="#14110c">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --gold:#C9A227; --gold-d:#9c7a12; --ink:#14110c; --cream:#faf7ef; --card:#fff;
+    --muted:#7a7262; --line:#e8e1cf; --win:#2e7d4f; --loss:#b23a2e; --felt:#1f5c3f;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:Inter,system-ui,sans-serif;background:var(--cream);color:var(--ink);min-height:100vh;padding-bottom:84px}
+  h1,h2,h3,.tab,.btn,.num{font-family:Oswald,Impact,sans-serif;letter-spacing:.04em;text-transform:uppercase}
+  header{background:#fff;border-bottom:3px solid var(--gold);text-align:center;padding:14px 12px 10px}
+  header img{width:110px;height:110px;object-fit:contain;display:block;margin:0 auto}
+  header h1{font-size:15px;color:var(--muted);font-weight:500;margin-top:2px}
+  main{max-width:640px;margin:0 auto;padding:16px}
+  h2{font-size:20px;margin:6px 0 12px;display:flex;align-items:center;gap:8px}
+  h2::before{content:"";width:6px;height:20px;background:var(--gold);border-radius:2px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  label{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:10px 0 6px}
+  input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:16px;background:#fff}
+  input:focus,select:focus{outline:2px solid var(--gold);border-color:var(--gold)}
+  .btn{display:inline-block;border:0;border-radius:10px;padding:12px 18px;font-size:16px;cursor:pointer;background:var(--ink);color:var(--gold);width:100%;margin-top:14px}
+  .btn:active{transform:scale(.98)}
+  .btn.gold{background:var(--gold);color:var(--ink)}
+  .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+  .btn.small{width:auto;padding:8px 12px;font-size:13px;margin:0}
+  .row{display:flex;gap:10px;align-items:center}
+  .row>*{flex:1}
+  .vs{flex:0 0 auto;font-family:Oswald;color:var(--gold-d);font-size:18px;padding-top:22px}
+  table{width:100%;border-collapse:collapse}
+  th{font-size:11px;text-transform:uppercase;color:var(--muted);text-align:right;padding:6px 4px;font-weight:600;letter-spacing:.05em}
+  th:nth-child(1),th:nth-child(2){text-align:left}
+  td{padding:11px 4px;border-top:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+  td:nth-child(2){text-align:left;font-weight:600;cursor:pointer}
+  td:first-child{text-align:left;width:34px}
+  .rank{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--line);font-family:Oswald;font-size:13px}
+  .r1{background:var(--gold);color:var(--ink)} .r2{background:#c0c0c0} .r3{background:#cd8a4f;color:#fff}
+  .pct{font-family:Oswald;font-size:16px}
+  .muted{color:var(--muted);font-size:13px}
+  .list-item{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-top:1px solid var(--line);gap:10px}
+  .list-item:first-child{border-top:0}
+  .pname{font-weight:600;cursor:pointer}
+  .badge{font-size:12px;font-weight:600;padding:3px 8px;border-radius:20px}
+  .w{background:#e3f2e8;color:var(--win)} .l{background:#f7e3e0;color:var(--loss)}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+  .stat{background:var(--cream);border-radius:10px;padding:10px 4px;text-align:center}
+  .stat .num{font-size:24px;display:block}
+  .stat span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .form-dots{display:flex;gap:4px;margin-top:4px}
+  .dot{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:700;color:#fff}
+  .dot.W{background:var(--win)} .dot.L{background:var(--loss)}
+  nav{position:fixed;bottom:0;left:0;right:0;background:var(--ink);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:10}
+  .tab{flex:1;background:none;border:0;color:#a89f88;padding:12px 4px 10px;font-size:12px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px}
+  .tab svg{width:22px;height:22px}
+  .tab.active{color:var(--gold)}
+  .screen{display:none} .screen.active{display:block}
+  .empty{text-align:center;padding:24px 10px;color:var(--muted)}
+  .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--gold);padding:10px 18px;border-radius:30px;font-weight:600;opacity:0;transition:.25s;pointer-events:none;z-index:20}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .back{background:none;border:0;color:var(--gold-d);font-weight:600;font-size:14px;cursor:pointer;margin-bottom:8px}
+  .h2h td:nth-child(2){cursor:default;font-weight:400;text-align:right}
+  .del{background:none;border:0;color:var(--muted);font-size:18px;cursor:pointer;padding:4px 8px}
+  .pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+  .chip{border:2px solid var(--line);background:#fff;border-radius:10px;padding:12px 8px;font:inherit;font-weight:600;cursor:pointer;text-align:center}
+  .chip.win{border-color:var(--win);background:#e3f2e8}
+  .chip.lose{border-color:var(--loss);background:#f7e3e0}
+  .chip:disabled{opacity:.35}
+  .hint{font-size:13px;color:var(--muted);margin-top:4px}
+</style>
+</head>
+<body>
+<header>
+  <img src="logo.jpg" alt="Kandy Restobar">
+  <h1>Pool League</h1>
+</header>
+
+<main>
+  <!-- LEADERBOARD -->
+  <section id="board" class="screen active">
+    <h2>Leaderboard</h2>
+    <div class="card" id="boardCard"></div>
+    <p class="muted" style="text-align:center">Ranked by win ratio, then total wins. Tap a player for their record.</p>
+  </section>
+
+  <!-- RECORD -->
+  <section id="record" class="screen">
+    <h2>Record a Game</h2>
+    <div class="card">
+      <label>1. Tap the winner</label>
+      <div class="pick" id="pickWinner"></div>
+      <label>2. Tap the loser</label>
+      <div class="pick" id="pickLoser"></div>
+      <label for="mDate">Date</label>
+      <input type="date" id="mDate">
+      <button class="btn gold" id="saveMatch">Save Result</button>
+    </div>
+    <h2>Recent Games</h2>
+    <div class="card" id="recentCard"></div>
+  </section>
+
+  <!-- PLAYERS -->
+  <section id="players" class="screen">
+    <h2>Register Player</h2>
+    <div class="card">
+      <label for="pName">Player name</label>
+      <input id="pName" placeholder="e.g. Stuart" maxlength="30" autocomplete="off">
+      <button class="btn" id="addPlayer">Add Player</button>
+    </div>
+    <h2>Players</h2>
+    <div class="card" id="playerList"></div>
+  </section>
+
+  <!-- PROFILE -->
+  <section id="profile" class="screen"></section>
+
+  <!-- SETTINGS -->
+  <section id="more" class="screen">
+    <h2>Data</h2>
+    <div class="card">
+      <p class="muted">Results are saved on this device. Export a backup to move them to another phone or keep them safe.</p>
+      <button class="btn" id="exportBtn">Export Backup</button>
+      <button class="btn ghost" id="importBtn">Import Backup</button>
+      <input type="file" id="importFile" accept="application/json" hidden>
+      <button class="btn ghost" id="resetBtn" style="color:var(--loss)">Reset All Data</button>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button class="tab active" data-go="board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 21V11M16 21V7M12 21V3M4 21h16"/></svg>Leaders</button>
+  <button class="tab" data-go="record"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><text x="12" y="14.5" font-size="6" text-anchor="middle" fill="currentColor" stroke="none">8</text></svg>Record</button>
+  <button class="tab" data-go="players"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11h6M20 8v6"/></svg>Players</button>
+  <button class="tab" data-go="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Data</button>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script>
+const KEY = 'kandyPool.v1';
+let db = load();
+let pickW = null, pickL = null, curProfile = null;
+
+function load(){
+  try { return JSON.parse(localStorage.getItem(KEY)) || {players:[], matches:[]}; }
+  catch(e){ return {players:[], matches:[]}; }
+}
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(e){ toast('Could not save on this device'); } }
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pName = id => (db.players.find(p => p.id === id) || {name:'(removed)'}).name;
+const today = () => new Date().toISOString().slice(0,10);
+const fmtDate = d => new Date(d + 'T00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
+const pct = (w,g) => g ? (w/g*100).toFixed(0) + '%' : '–';
+
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),1800); }
+
+function sortedMatches(){ return [...db.matches].sort((a,b)=> a.date===b.date ? a.ts-b.ts : a.date<b.date?-1:1); }
+
+function statsFor(id){
+  const ms = sortedMatches().filter(m => m.w===id || m.l===id);
+  const wins = ms.filter(m => m.w===id).length, losses = ms.length - wins;
+  // current streak
+  let streak = 0, type = '';
+  for (let i = ms.length-1; i >= 0; i--){
+    const r = ms[i].w===id ? 'W' : 'L';
+    if (!type) type = r;
+    if (r !== type) break;
+    streak++;
+  }
+  // best win streak
+  let best = 0, run = 0;
+  ms.forEach(m => { run = m.w===id ? run+1 : 0; best = Math.max(best, run); });
+  return {ms, wins, losses, games: ms.length, ratio: ms.length ? wins/ms.length : 0, streak: type ? type+streak : '–', best};
+}
+
+/* ---------- Navigation ---------- */
+function go(screen){
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id===screen));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.go===screen));
+  render(); window.scrollTo(0,0);
+}
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => go(t.dataset.go));
+
+/* ---------- Render ---------- */
+function render(){ renderBoard(); renderPick(); renderRecent(); renderPlayers(); }
+
+function renderBoard(){
+  const rows = db.players.map(p => ({p, ...statsFor(p.id)}))
+    .sort((a,b) => (b.games>0)-(a.games>0) || b.ratio-a.ratio || b.wins-a.wins || a.losses-b.losses || a.p.name.localeCompare(b.p.name));
+  if (!rows.length){ $('#boardCard').innerHTML = `<div class="empty">No players yet.<br><button class="btn small" style="margin-top:12px" onclick="go('players')">Register players</button></div>`; return; }
+  $('#boardCard').innerHTML = `<table><thead><tr><th>#</th><th>Player</th><th>P</th><th>W</th><th>L</th><th>Win %</th></tr></thead><tbody>${
+    rows.map((r,i) => `<tr><td><span class="rank ${r.games && i<3 ? 'r'+(i+1) : ''}">${i+1}</span></td>
+      <td onclick="showProfile('${r.p.id}')">${esc(r.p.name)}</td><td>${r.games}</td><td>${r.wins}</td><td>${r.losses}</td>
+      <td class="pct">${pct(r.wins,r.games)}</td></tr>`).join('')
+  }</tbody></table>`;
+}
+
+function renderPick(){
+  const chips = (role) => db.players.length < 2
+    ? `<div class="hint">Register at least two players first.</div>`
+    : [...db.players].sort((a,b)=>a.name.localeCompare(b.name)).map(p => {
+        const sel = role==='w' ? pickW===p.id : pickL===p.id;
+        const other = role==='w' ? pickL===p.id : pickW===p.id;
+        return `<button class="chip ${sel ? (role==='w'?'win':'lose') : ''}" ${other?'disabled':''} onclick="pick('${role}','${p.id}')">${esc(p.name)}</button>`;
+      }).join('');
+  $('#pickWinner').innerHTML = chips('w');
+  $('#pickLoser').innerHTML = chips('l');
+  if (!$('#mDate').value) $('#mDate').value = today();
+}
+function pick(role,id){
+  if (role==='w') pickW = pickW===id ? null : id; else pickL = pickL===id ? null : id;
+  renderPick();
+}
+
+function matchRow(m, perspective){
+  const del = `<button class="del" title="Delete" onclick="delMatch('${m.id}')">×</button>`;
+  if (perspective){
+    const won = m.w===perspective, opp = won ? m.l : m.w;
+    return `<div class="list-item"><div><span class="badge ${won?'w':'l'}">${won?'WIN':'LOSS'}</span> vs <span class="pname" onclick="showProfile('${opp}')">${esc(pName(opp))}</span><div class="muted">${fmtDate(m.date)}</div></div>${del}</div>`;
+  }
+  return `<div class="list-item"><div><span class="pname" onclick="showProfile('${m.w}')">${esc(pName(m.w))}</span> <span class="badge w">beat</span> <span class="pname" onclick="showProfile('${m.l}')">${esc(pName(m.l))}</span><div class="muted">${fmtDate(m.date)}</div></div>${del}</div>`;
+}
+
+function renderRecent(){
+  const ms = sortedMatches().reverse().slice(0,15);
+  $('#recentCard').innerHTML = ms.length ? ms.map(m => matchRow(m)).join('') : `<div class="empty">No games recorded yet.</div>`;
+}
+
+function renderPlayers(){
+  if (!db.players.length){ $('#playerList').innerHTML = `<div class="empty">No players registered.</div>`; return; }
+  $('#playerList').innerHTML = [...db.players].sort((a,b)=>a.name.localeCompare(b.name)).map(p => {
+    const s = statsFor(p.id);
+    return `<div class="list-item"><div><span class="pname" onclick="showProfile('${p.id}')">${esc(p.name)}</span><div class="muted">${s.wins}W – ${s.losses}L · ${pct(s.wins,s.games)}</div></div>
+      <button class="btn small ghost" onclick="showProfile('${p.id}')">Record</button></div>`;
+  }).join('');
+}
+
+function showProfile(id){
+  const p = db.players.find(x => x.id===id); if (!p) return;
+  curProfile = id;
+  const s = statsFor(id);
+  const last10 = s.ms.slice(-10).map(m => m.w===id?'W':'L');
+  // head to head
+  const h2h = {};
+  s.ms.forEach(m => { const opp = m.w===id ? m.l : m.w; h2h[opp] = h2h[opp] || {w:0,l:0}; m.w===id ? h2h[opp].w++ : h2h[opp].l++; });
+  const h2hRows = Object.entries(h2h).sort((a,b)=>(b[1].w+b[1].l)-(a[1].w+a[1].l));
+  $('#profile').innerHTML = `
+    <button class="back" onclick="go('board')">‹ Back</button>
+    <h2>${esc(p.name)}</h2>
+    <div class="card">
+      <div class="stats">
+        <div class="stat"><span class="num">${s.games}</span><span>Played</span></div>
+        <div class="stat"><span class="num" style="color:var(--win)">${s.wins}</span><span>Won</span></div>
+        <div class="stat"><span class="num" style="color:var(--loss)">${s.losses}</span><span>Lost</span></div>
+        <div class="stat"><span class="num" style="color:var(--gold-d)">${pct(s.wins,s.games)}</span><span>Win %</span></div>
+      </div>
+      <div class="row muted"><div>Current streak: <b>${s.streak}</b></div><div>Best win streak: <b>${s.best}</b></div></div>
+      ${last10.length ? `<label>Last ${last10.length} games</label><div class="form-dots">${last10.map(r=>`<span class="dot ${r}">${r}</span>`).join('')}</div>` : ''}
+      <div class="muted" style="margin-top:10px">Registered ${fmtDate(p.joined)}</div>
+    </div>
+    <h2>Head to Head</h2>
+    <div class="card">${h2hRows.length ? `<table class="h2h"><thead><tr><th>Opponent</th><th></th><th>W</th><th>L</th><th>Win %</th></tr></thead><tbody>${
+      h2hRows.map(([o,r]) => `<tr><td colspan="2" style="text-align:left;font-weight:600">${esc(pName(o))}</td><td>${r.w}</td><td>${r.l}</td><td class="pct">${pct(r.w,r.w+r.l)}</td></tr>`).join('')
+    }</tbody></table>` : `<div class="empty">No games yet.</div>`}</div>
+    <h2>Match History</h2>
+    <div class="card">${s.ms.length ? [...s.ms].reverse().map(m => matchRow(m,id)).join('') : `<div class="empty">No games yet.</div>`}</div>
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn ghost" onclick="renamePlayer('${id}')">Rename</button>
+      <button class="btn ghost" style="color:var(--loss)" onclick="removePlayer('${id}')">Remove</button>
+    </div>`;
+  document.querySelectorAll('.screen').forEach(sc => sc.classList.toggle('active', sc.id==='profile'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  window.scrollTo(0,0);
+}
+
+/* ---------- Actions ---------- */
+$('#addPlayer').onclick = () => {
+  const name = $('#pName').value.trim();
+  if (!name) return toast('Enter a name');
+  if (db.players.some(p => p.name.toLowerCase()===name.toLowerCase())) return toast('That name is taken');
+  db.players.push({id:uid(), name, joined: today()}); save();
+  $('#pName').value = ''; render(); toast(name + ' registered');
+};
+$('#pName').addEventListener('keydown', e => { if (e.key==='Enter') $('#addPlayer').click(); });
+
+$('#saveMatch').onclick = () => {
+  if (!pickW || !pickL) return toast('Pick a winner and a loser');
+  db.matches.push({id:uid(), w:pickW, l:pickL, date: $('#mDate').value || today(), ts: Date.now()}); save();
+  toast(`${pName(pickW)} beat ${pName(pickL)}`);
+  pickW = pickL = null; render();
+};
+
+function delMatch(id){
+  if (!confirm('Delete this game?')) return;
+  db.matches = db.matches.filter(m => m.id!==id); save();
+  $('#profile.active') && curProfile ? showProfile(curProfile) : render();
+}
+function renamePlayer(id){
+  const p = db.players.find(x => x.id===id); const n = prompt('New name', p.name);
+  if (!n || !n.trim()) return;
+  if (db.players.some(x => x.id!==id && x.name.toLowerCase()===n.trim().toLowerCase())) return toast('That name is taken');
+  p.name = n.trim(); save(); showProfile(id);
+}
+function removePlayer(id){
+  const n = db.matches.filter(m => m.w===id || m.l===id).length;
+  if (!confirm(`Remove ${pName(id)}${n ? ` and their ${n} game(s)` : ''}?`)) return;
+  db.players = db.players.filter(p => p.id!==id);
+  db.matches = db.matches.filter(m => m.w!==id && m.l!==id); save(); go('players');
+}
+
+$('#exportBtn').onclick = () => {
+  const blob = new Blob([JSON.stringify(db,null,2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `kandy-pool-backup-${today()}.json`; a.click();
+};
+$('#importBtn').onclick = () => $('#importFile').click();
+$('#importFile').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const d = JSON.parse(r.result);
+      if (!Array.isArray(d.players) || !Array.isArray(d.matches)) throw 0;
+      if (!confirm('Replace all current data with this backup?')) return;
+      db = d; save(); render(); toast('Backup imported');
+    } catch(err){ toast('Not a valid backup file'); }
+  };
+  r.readAsText(f); e.target.value = '';
+};
+$('#resetBtn').onclick = () => {
+  if (!confirm('Delete ALL players and games? This cannot be undone.')) return;
+  db = {players:[], matches:[]}; save(); render(); toast('All data cleared');
+};
+
+render();
+</script>
+</body>
+</html>
