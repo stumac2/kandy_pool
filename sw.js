@@ -1,4 +1,4 @@
-const CACHE = 'kandy-pool-v5';
+const CACHE = 'kandy-pool-v6';
 const ASSETS = ['./', 'index.html', 'config.js', 'logo.jpg', 'icon-192.png', 'icon-512.png', 'manifest.json'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

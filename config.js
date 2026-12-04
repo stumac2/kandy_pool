@@ -1,3 +1,9 @@
-// Firebase settings for the shared league.
-// Leave as null to run in single-device mode.
-window.FIREBASE_CONFIG = null;
+// Firebase settings for the shared league (safe to be public; access is controlled by firestore.rules).
+window.FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCrM_8LY8YDBtqLEM_wpR8FMpOKJKBh00U",
+  authDomain: "kandy-pool.firebaseapp.com",
+  projectId: "kandy-pool",
+  storageBucket: "kandy-pool.firebasestorage.app",
+  messagingSenderId: "668247935624",
+  appId: "1:668247935624:web:064a9d8b5a41bee003ed3d"
+};
