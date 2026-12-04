@@ -1,5 +1,5 @@
-const CACHE = 'kandy-pool-v4';
-const ASSETS = ['./', 'index.html', 'logo.jpg', 'icon-192.png', 'icon-512.png', 'manifest.json'];
+const CACHE = 'kandy-pool-v5';
+const ASSETS = ['./', 'index.html', 'config.js', 'logo.jpg', 'icon-192.png', 'icon-512.png', 'manifest.json'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
@@ -13,8 +13,8 @@ self.addEventListener('fetch', e => {
   if (url.origin === location.origin) {
     e.respondWith(fetch(e.request).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r; })
       .catch(() => caches.match(e.request).then(r => r || caches.match('index.html'))));
-  } else {
-    // Fonts etc: cache first
+  } else if (['fonts.googleapis.com','fonts.gstatic.com','www.gstatic.com'].includes(url.hostname)) {
+    // Fonts and Firebase library: cache first (never the live database)
     e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return res; })));
   }
 });

@@ -1,0 +1,32 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /players/{playerId} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 30;
+      allow update: if request.auth != null
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 30;
+      allow delete: if false;
+    }
+
+    match /matches/{matchId} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.w != request.resource.data.l
+        && exists(/databases/$(database)/documents/players/$(request.resource.data.w))
+        && exists(/databases/$(database)/documents/players/$(request.resource.data.l));
+      allow delete: if request.auth != null && resource.data.by == request.auth.uid;
+      allow update: if false;
+    }
+  }
+}

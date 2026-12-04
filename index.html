@@ -88,6 +88,8 @@
   .chip.win{border-color:var(--win);background:#e3f2e8}
   .chip.lose{border-color:var(--loss);background:#f7e3e0}
   .chip:disabled{opacity:.35}
+  tr.me td{background:#fbf3d9}
+  .live{color:var(--win);font-weight:600}
   .hint{font-size:13px;color:var(--muted);margin-top:4px}
 </style>
 </head>
@@ -95,6 +97,7 @@
 <header>
   <img src="logo.jpg" alt="Kandy Restobar">
   <h1>Pool League</h1>
+  <div id="syncStatus" class="muted" style="font-size:12px;margin-top:2px"></div>
 </header>
 <button class="install" id="installBtn">＋ Add to Home Screen</button>
 
@@ -124,9 +127,10 @@
 
   <!-- PLAYERS -->
   <section id="players" class="screen">
-    <h2>Register Player</h2>
+    <div id="meCard"></div>
+    <h2 id="regTitle">Register Player</h2>
     <div class="card">
-      <label for="pName">Player name</label>
+      <label for="pName" id="regLabel">Player name</label>
       <input id="pName" placeholder="e.g. Stuart" maxlength="30" autocomplete="off">
       <button class="btn" id="addPlayer">Add Player</button>
     </div>
@@ -141,12 +145,12 @@
   <section id="more" class="screen">
     <h2>Data</h2>
     <div class="card">
-      <p class="muted">Results are saved on this device. Export a backup to move them to another phone or keep them safe.</p>
+      <p class="muted" id="dataNote">Results are saved on this device. Export a backup to move them to another phone or keep them safe.</p>
       <button class="btn" id="exportBtn">Export Backup</button>
-      <button class="btn ghost" id="importBtn">Import Backup</button>
+      <button class="btn ghost localOnly" id="importBtn">Import Backup</button>
       <input type="file" id="importFile" accept="application/json" hidden>
       <button class="btn gold" id="installBtn2">＋ Add to Home Screen</button>
-      <button class="btn ghost" id="resetBtn" style="color:var(--loss)">Reset All Data</button>
+      <button class="btn ghost localOnly" id="resetBtn" style="color:var(--loss)">Reset All Data</button>
     </div>
   </section>
 </main>
@@ -167,23 +171,27 @@
   </div>
 </div>
 
+<script src="config.js"></script>
 <script>
-const KEY = 'kandyPool.v1';
-let db = load();
-// Starting roster: added once on any device that has no players yet
-const STARTERS = ['Stuart','Scott'];
-if (!db.players.length && !db.seeded){
-  db.players = STARTERS.map(n => ({id: 'p-' + n.toLowerCase(), name: n, joined: new Date().toISOString().slice(0,10)}));
-  db.seeded = true;
-  try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(e){}
-}
+const KEY = 'kandyPool.v1', ME_KEY = 'kandyPool.me';
+const CFG = window.FIREBASE_CONFIG;
+const SHARED = !!(CFG && CFG.projectId);
+let db = {players:[], matches:[]};
 let pickW = null, pickL = null, curProfile = null;
+let me = null; try { me = localStorage.getItem(ME_KEY); } catch(e){}
+let fs = null, fsdb = null, myUid = null, connected = false;
 
-function load(){
-  try { return JSON.parse(localStorage.getItem(KEY)) || {players:[], matches:[]}; }
-  catch(e){ return {players:[], matches:[]}; }
+function loadLocal(){
+  let d; try { d = JSON.parse(localStorage.getItem(KEY)); } catch(e){}
+  d = d || {players:[], matches:[]};
+  if (!d.players.length && !d.seeded){
+    d.players = ['Stuart','Scott'].map(n => ({id:'p-'+n.toLowerCase(), name:n, joined:new Date().toISOString().slice(0,10)}));
+    d.seeded = true;
+  }
+  return d;
 }
-function save(){ try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(e){ toast('Could not save on this device'); } }
+function save(){ if (SHARED) return; try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(e){ toast('Could not save on this device'); } }
+function setMe(id){ me = id; try { id ? localStorage.setItem(ME_KEY, id) : localStorage.removeItem(ME_KEY); } catch(e){} }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -229,8 +237,8 @@ function renderBoard(){
     .sort((a,b) => (b.games>0)-(a.games>0) || b.ratio-a.ratio || b.wins-a.wins || a.losses-b.losses || a.p.name.localeCompare(b.p.name));
   if (!rows.length){ $('#boardCard').innerHTML = `<div class="empty">No players yet.<br><button class="btn small" style="margin-top:12px" onclick="go('players')">Register players</button></div>`; return; }
   $('#boardCard').innerHTML = `<table><thead><tr><th>#</th><th>Player</th><th>P</th><th>W</th><th>L</th><th>Win %</th></tr></thead><tbody>${
-    rows.map((r,i) => `<tr><td><span class="rank ${r.games && i<3 ? 'r'+(i+1) : ''}">${i+1}</span></td>
-      <td onclick="showProfile('${r.p.id}')">${esc(r.p.name)}</td><td>${r.games}</td><td>${r.wins}</td><td>${r.losses}</td>
+    rows.map((r,i) => `<tr class="${r.p.id===me?'me':''}"><td><span class="rank ${r.games && i<3 ? 'r'+(i+1) : ''}">${i+1}</span></td>
+      <td onclick="showProfile('${r.p.id}')">${esc(r.p.name)}${r.p.id===me?' <span class="muted">(you)</span>':''}</td><td>${r.games}</td><td>${r.wins}</td><td>${r.losses}</td>
       <td class="pct">${pct(r.wins,r.games)}</td></tr>`).join('')
   }</tbody></table>`;
 }
@@ -253,7 +261,7 @@ function pick(role,id){
 }
 
 function matchRow(m, perspective){
-  const del = `<button class="del" title="Delete" onclick="delMatch('${m.id}')">×</button>`;
+  const del = canDelete(m) ? `<button class="del" title="Delete" onclick="delMatch('${m.id}')">×</button>` : '';
   if (perspective){
     const won = m.w===perspective, opp = won ? m.l : m.w;
     return `<div class="list-item"><div><span class="badge ${won?'w':'l'}">${won?'WIN':'LOSS'}</span> vs <span class="pname" onclick="showProfile('${opp}')">${esc(pName(opp))}</span><div class="muted">${fmtDate(m.date)}</div></div>${del}</div>`;
@@ -266,7 +274,16 @@ function renderRecent(){
   $('#recentCard').innerHTML = ms.length ? ms.map(m => matchRow(m)).join('') : `<div class="empty">No games recorded yet.</div>`;
 }
 
+function canDelete(m){ return !SHARED || (myUid && m.by===myUid); }
+function canEdit(p){ return !SHARED || (myUid && p.uid===myUid); }
 function renderPlayers(){
+  const mine = me && db.players.find(p => p.id===me);
+  $('#meCard').innerHTML = mine ? `<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><div class="muted">This device is registered as</div><div class="pname" style="font-size:18px" onclick="showProfile('${mine.id}')">${esc(mine.name)}</div></div><button class="btn small ghost" onclick="notMe()">Not you?</button></div>` : '';
+  if (SHARED){
+    $('#regTitle').textContent = mine ? 'Add a Player Without a Phone' : 'Register Yourself';
+    $('#regLabel').textContent = mine ? 'Player name' : 'Your name';
+    $('#addPlayer').textContent = mine ? 'Add Player' : 'Register Me';
+  }
   if (!db.players.length){ $('#playerList').innerHTML = `<div class="empty">No players registered.</div>`; return; }
   $('#playerList').innerHTML = [...db.players].sort((a,b)=>a.name.localeCompare(b.name)).map(p => {
     const s = statsFor(p.id);
@@ -275,7 +292,7 @@ function renderPlayers(){
   }).join('');
 }
 
-function showProfile(id){
+function showProfile(id, keepScroll){
   const p = db.players.find(x => x.id===id); if (!p) return;
   curProfile = id;
   const s = statsFor(id);
@@ -305,41 +322,64 @@ function showProfile(id){
     <h2>Match History</h2>
     <div class="card">${s.ms.length ? [...s.ms].reverse().map(m => matchRow(m,id)).join('') : `<div class="empty">No games yet.</div>`}</div>
     <div class="row" style="margin-bottom:10px">
-      <button class="btn ghost" onclick="renamePlayer('${id}')">Rename</button>
-      <button class="btn ghost" style="color:var(--loss)" onclick="removePlayer('${id}')">Remove</button>
+      ${canEdit(p) ? `<button class="btn ghost" onclick="renamePlayer('${id}')">Rename</button>` : ''}
+      ${!SHARED ? `<button class="btn ghost" style="color:var(--loss)" onclick="removePlayer('${id}')">Remove</button>` : ''}
+      ${SHARED && me!==id ? `<button class="btn ghost" onclick="claimMe('${id}')">This is me</button>` : ''}
     </div>`;
   document.querySelectorAll('.screen').forEach(sc => sc.classList.toggle('active', sc.id==='profile'));
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-  window.scrollTo(0,0);
+  if (!keepScroll) window.scrollTo(0,0);
 }
+function refresh(){ $('#profile.active') && curProfile ? showProfile(curProfile, true) : render(); }
 
 /* ---------- Actions ---------- */
-$('#addPlayer').onclick = () => {
-  const name = $('#pName').value.trim();
+const slug = n => n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || uid();
+const fail = e => { console.error(e); toast(/permission/i.test(e && e.message) ? 'Not allowed' : 'Could not save – check connection'); };
+
+$('#addPlayer').onclick = async () => {
+  const name = $('#pName').value.trim().replace(/\s+/g,' ');
   if (!name) return toast('Enter a name');
   if (db.players.some(p => p.name.toLowerCase()===name.toLowerCase())) return toast('That name is taken');
-  db.players.push({id:uid(), name, joined: today()}); save();
+  const firstForDevice = !(me && db.players.some(p => p.id===me));
+  if (SHARED){
+    if (!connected) return toast('Still connecting – try again in a moment');
+    const id = slug(name), ref = fs.doc(fsdb,'players',id);
+    try {
+      const snap = await fs.getDoc(ref);
+      if (snap.exists()) return toast('That name is taken');
+      await fs.setDoc(ref, {name, nameLower:name.toLowerCase(), joined:today(), uid:myUid});
+      if (firstForDevice) setMe(id);
+    } catch(e){ return fail(e); }
+  } else {
+    const id = uid(); db.players.push({id, name, joined: today()}); save();
+    if (firstForDevice) setMe(id);
+  }
   $('#pName').value = ''; render(); toast(name + ' registered');
 };
 $('#pName').addEventListener('keydown', e => { if (e.key==='Enter') $('#addPlayer').click(); });
 
 $('#saveMatch').onclick = () => {
   if (!pickW || !pickL) return toast('Pick a winner and a loser');
-  db.matches.push({id:uid(), w:pickW, l:pickL, date: $('#mDate').value || today(), ts: Date.now()}); save();
+  const m = {w:pickW, l:pickL, date: $('#mDate').value || today(), ts: Date.now()};
+  if (SHARED){
+    if (!connected) return toast('Still connecting – try again in a moment');
+    fs.addDoc(fs.collection(fsdb,'matches'), {...m, by: myUid}).catch(fail);
+  } else { db.matches.push({id:uid(), ...m}); save(); }
   toast(`${pName(pickW)} beat ${pName(pickL)}`);
   pickW = pickL = null; render();
 };
 
 function delMatch(id){
   if (!confirm('Delete this game?')) return;
-  db.matches = db.matches.filter(m => m.id!==id); save();
-  $('#profile.active') && curProfile ? showProfile(curProfile) : render();
+  if (SHARED) fs.deleteDoc(fs.doc(fsdb,'matches',id)).catch(fail);
+  else { db.matches = db.matches.filter(m => m.id!==id); save(); refresh(); }
 }
 function renamePlayer(id){
-  const p = db.players.find(x => x.id===id); const n = prompt('New name', p.name);
-  if (!n || !n.trim()) return;
-  if (db.players.some(x => x.id!==id && x.name.toLowerCase()===n.trim().toLowerCase())) return toast('That name is taken');
-  p.name = n.trim(); save(); showProfile(id);
+  const p = db.players.find(x => x.id===id); const n = (prompt('New name', p.name) || '').trim().replace(/\s+/g,' ');
+  if (!n || n===p.name) return;
+  if (db.players.some(x => x.id!==id && x.name.toLowerCase()===n.toLowerCase())) return toast('That name is taken');
+  if (SHARED) fs.updateDoc(fs.doc(fsdb,'players',id), {name:n, nameLower:n.toLowerCase()}).catch(fail);
+  else { p.name = n; save(); showProfile(id); }
 }
 function removePlayer(id){
   const n = db.matches.filter(m => m.w===id || m.l===id).length;
@@ -347,6 +387,8 @@ function removePlayer(id){
   db.players = db.players.filter(p => p.id!==id);
   db.matches = db.matches.filter(m => m.w!==id && m.l!==id); save(); go('players');
 }
+function notMe(){ setMe(null); render(); }
+function claimMe(id){ setMe(id); toast(`This device is now ${pName(id)}`); showProfile(id, true); }
 
 $('#exportBtn').onclick = () => {
   const blob = new Blob([JSON.stringify(db,null,2)], {type:'application/json'});
@@ -372,7 +414,31 @@ $('#resetBtn').onclick = () => {
   db = {players:[], matches:[]}; save(); render(); toast('All data cleared');
 };
 
-render();
+/* ---------- Start up ---------- */
+async function startShared(){
+  $('#syncStatus').textContent = 'Connecting…';
+  document.querySelectorAll('.localOnly').forEach(el => el.style.display = 'none');
+  $('#dataNote').textContent = 'This is a shared league: everyone sees the same players and results live. Export saves a copy to this device.';
+  try {
+    const base = 'https://www.gstatic.com/firebasejs/10.12.2/';
+    const [appM, fsM, authM] = await Promise.all([import(base+'firebase-app.js'), import(base+'firebase-firestore.js'), import(base+'firebase-auth.js')]);
+    const app = appM.initializeApp(CFG);
+    fs = fsM;
+    try { fsdb = fsM.initializeFirestore(app, {localCache: fsM.persistentLocalCache()}); }
+    catch(e){ fsdb = fsM.getFirestore(app); }
+    const auth = authM.getAuth(app);
+    await authM.signInAnonymously(auth);
+    myUid = auth.currentUser.uid; connected = true;
+    $('#syncStatus').innerHTML = '<span class="live">● Live</span> · shared league';
+    fsM.onSnapshot(fsM.collection(fsdb,'players'), snap => { db.players = snap.docs.map(d => ({id:d.id, ...d.data()})); refresh(); }, fail);
+    fsM.onSnapshot(fsM.collection(fsdb,'matches'), snap => { db.matches = snap.docs.map(d => ({id:d.id, ...d.data()})); refresh(); }, fail);
+  } catch(e){
+    console.error(e);
+    $('#syncStatus').textContent = 'Offline – could not reach the league';
+  }
+}
+if (SHARED) { render(); startShared(); }
+else { db = loadLocal(); save(); render(); }
 
 /* ---------- Installable app ---------- */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
