@@ -484,6 +484,8 @@ async function startShared(){
 }
 if (SHARED) { render(); startShared(); }
 else { db = loadLocal(); save(); render(); }
+// Deep link: ?join opens the registration screen (used by the QR code)
+if (new URLSearchParams(location.search).has('join')) { go('players'); setTimeout(() => { if (!me) $('#pName').focus(); }, 400); }
 
 /* ---------- Installable app ---------- */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
