@@ -90,6 +90,9 @@
   .chip:disabled{opacity:.35}
   tr.me td{background:#fbf3d9}
   .live{color:var(--win);font-weight:600}
+  .seg{display:flex;background:#fff;border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:12px;gap:2px}
+  .seg button{flex:1;border:0;background:none;border-radius:9px;padding:9px 2px;font-family:Oswald;letter-spacing:.03em;text-transform:uppercase;font-size:13px;color:var(--muted);cursor:pointer}
+  .seg button.on{background:var(--ink);color:var(--gold)}
   .hint{font-size:13px;color:var(--muted);margin-top:4px}
 </style>
 </head>
@@ -105,6 +108,9 @@
   <!-- LEADERBOARD -->
   <section id="board" class="screen active">
     <h2>Leaderboard</h2>
+    <div class="seg" id="periodBtns">
+      <button data-p="day">Today</button><button data-p="week">Week</button><button data-p="month">Month</button><button data-p="year">Year</button><button data-p="all">All Time</button>
+    </div>
     <div class="card" id="boardCard"></div>
     <p class="muted" style="text-align:center">Ranked by win ratio, then total wins. Tap a player for their record.</p>
   </section>
@@ -203,7 +209,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pName = id => (db.players.find(p => p.id === id) || {name:'(removed)'}).name;
-const today = () => new Date().toISOString().slice(0,10);
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 const fmtDate = d => new Date(d + 'T00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
 const pct = (w,g) => g ? (w/g*100).toFixed(0) + '%' : '–';
 
@@ -211,8 +217,8 @@ function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('sh
 
 function sortedMatches(){ return [...db.matches].sort((a,b)=> a.date===b.date ? a.ts-b.ts : a.date<b.date?-1:1); }
 
-function statsFor(id){
-  const ms = sortedMatches().filter(m => m.w===id || m.l===id);
+function statsFor(id, from){
+  const ms = sortedMatches().filter(m => (m.w===id || m.l===id) && (!from || m.date >= from));
   const wins = ms.filter(m => m.w===id).length, losses = ms.length - wins;
   // current streak
   let streak = 0, type = '';
@@ -239,8 +245,29 @@ document.querySelectorAll('.tab').forEach(t => t.onclick = () => go(t.dataset.go
 /* ---------- Render ---------- */
 function render(){ renderBoard(); renderPick(); renderRecent(); renderPlayers(); }
 
+let period = 'all';
+try { period = localStorage.getItem('kandyPool.period') || 'all'; } catch(e){}
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+function periodStart(p){
+  const d = new Date();
+  if (p==='day') return ymd(d);
+  if (p==='week'){ const x = new Date(d); x.setDate(d.getDate() - ((d.getDay()+6)%7)); return ymd(x); } // Monday
+  if (p==='month') return ymd(new Date(d.getFullYear(), d.getMonth(), 1));
+  if (p==='year') return ymd(new Date(d.getFullYear(), 0, 1));
+  return null;
+}
+const PERIOD_LABEL = {day:'today', week:'this week', month:'this month', year:'this year', all:''};
+document.querySelectorAll('#periodBtns button').forEach(b => b.onclick = () => {
+  period = b.dataset.p; try { localStorage.setItem('kandyPool.period', period); } catch(e){}
+  renderBoard();
+});
 function renderBoard(){
-  const rows = db.players.map(p => ({p, ...statsFor(p.id)}))
+  document.querySelectorAll('#periodBtns button').forEach(b => b.classList.toggle('on', b.dataset.p===period));
+  const from = periodStart(period);
+  let rows = db.players.map(p => ({p, ...statsFor(p.id, from)}));
+  if (from) rows = rows.filter(r => r.games > 0);
+  if (from && db.players.length && !rows.length){ $('#boardCard').innerHTML = `<div class="empty">No games played ${PERIOD_LABEL[period]} yet.</div>`; return; }
+  rows = rows
     .sort((a,b) => (b.games>0)-(a.games>0) || b.ratio-a.ratio || b.wins-a.wins || a.losses-b.losses || a.p.name.localeCompare(b.p.name));
   if (!rows.length){ $('#boardCard').innerHTML = `<div class="empty">No players yet.<br><button class="btn small" style="margin-top:12px" onclick="go('players')">Register players</button></div>`; return; }
   $('#boardCard').innerHTML = `<table><thead><tr><th>#</th><th>Player</th><th>P</th><th>W</th><th>L</th><th>Win %</th></tr></thead><tbody>${
