@@ -6,7 +6,11 @@
 <title>Kandy Pool League</title>
 <meta name="theme-color" content="#14110c">
 <link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kandy Pool">
 <link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -15,9 +19,14 @@
     --muted:#7a7262; --line:#e8e1cf; --win:#2e7d4f; --loss:#b23a2e; --felt:#1f5c3f;
   }
   *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+  body{overscroll-behavior-y:none;-webkit-user-select:none;user-select:none}
+  input{-webkit-user-select:text;user-select:text}
+  button{touch-action:manipulation}
   body{font-family:Inter,system-ui,sans-serif;background:var(--cream);color:var(--ink);min-height:100vh;padding-bottom:84px}
   h1,h2,h3,.tab,.btn,.num{font-family:Oswald,Impact,sans-serif;letter-spacing:.04em;text-transform:uppercase}
-  header{background:#fff;border-bottom:3px solid var(--gold);text-align:center;padding:14px 12px 10px}
+  header{background:#fff;border-bottom:3px solid var(--gold);text-align:center;padding:calc(14px + env(safe-area-inset-top)) 12px 10px}
+  .install{position:fixed;top:calc(10px + env(safe-area-inset-top));right:10px;z-index:15;background:var(--ink);color:var(--gold);border:0;border-radius:20px;padding:8px 14px;font-family:Oswald;letter-spacing:.04em;text-transform:uppercase;font-size:13px;display:none;cursor:pointer}
   header img{width:110px;height:110px;object-fit:contain;display:block;margin:0 auto}
   header h1{font-size:15px;color:var(--muted);font-weight:500;margin-top:2px}
   main{max-width:640px;margin:0 auto;padding:16px}
@@ -81,6 +90,7 @@
   <img src="logo.jpg" alt="Kandy Restobar">
   <h1>Pool League</h1>
 </header>
+<button class="install" id="installBtn">⬇ Install App</button>
 
 <main>
   <!-- LEADERBOARD -->
@@ -129,6 +139,7 @@
       <button class="btn" id="exportBtn">Export Backup</button>
       <button class="btn ghost" id="importBtn">Import Backup</button>
       <input type="file" id="importFile" accept="application/json" hidden>
+      <div id="iosHint" class="hint" style="display:none;margin-top:14px">To install on iPhone: tap <b>Share</b> then <b>Add to Home Screen</b>.</div>
       <button class="btn ghost" id="resetBtn" style="color:var(--loss)">Reset All Data</button>
     </div>
   </section>
@@ -341,6 +352,20 @@ $('#resetBtn').onclick = () => {
 };
 
 render();
+
+/* ---------- Installable app ---------- */
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; $('#installBtn').style.display = 'block'; });
+$('#installBtn').onclick = async () => {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; $('#installBtn').style.display = 'none';
+};
+window.addEventListener('appinstalled', () => { $('#installBtn').style.display = 'none'; toast('Kandy Pool installed'); });
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !standalone) $('#iosHint').style.display = 'block';
+// Ask the browser to keep data from being cleared
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 </script>
 </body>
 </html>
