@@ -26,7 +26,13 @@
   body{font-family:Inter,system-ui,sans-serif;background:var(--cream);color:var(--ink);min-height:100vh;padding-bottom:84px}
   h1,h2,h3,.tab,.btn,.num{font-family:Oswald,Impact,sans-serif;letter-spacing:.04em;text-transform:uppercase}
   header{background:#fff;border-bottom:3px solid var(--gold);text-align:center;padding:calc(14px + env(safe-area-inset-top)) 12px 10px}
-  .install{position:fixed;top:calc(10px + env(safe-area-inset-top));right:10px;z-index:15;background:var(--ink);color:var(--gold);border:0;border-radius:20px;padding:8px 14px;font-family:Oswald;letter-spacing:.04em;text-transform:uppercase;font-size:13px;display:none;cursor:pointer}
+  .install{position:fixed;top:calc(10px + env(safe-area-inset-top));right:10px;z-index:15;background:var(--ink);color:var(--gold);border:0;border-radius:20px;padding:8px 14px;font-family:Oswald;letter-spacing:.04em;text-transform:uppercase;font-size:13px;display:none;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+  .modal{position:fixed;inset:0;background:rgba(20,17,12,.6);display:none;align-items:flex-end;justify-content:center;z-index:30}
+  .modal.show{display:flex}
+  .sheet{background:#fff;width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom))}
+  .sheet h3{font-size:18px;margin-bottom:10px}
+  .sheet ol{padding-left:20px;line-height:1.9}
+  .sheet img{width:56px;height:56px;border-radius:12px;float:right;border:1px solid var(--line)}
   header img{width:110px;height:110px;object-fit:contain;display:block;margin:0 auto}
   header h1{font-size:15px;color:var(--muted);font-weight:500;margin-top:2px}
   main{max-width:640px;margin:0 auto;padding:16px}
@@ -90,7 +96,7 @@
   <img src="logo.jpg" alt="Kandy Restobar">
   <h1>Pool League</h1>
 </header>
-<button class="install" id="installBtn">⬇ Install App</button>
+<button class="install" id="installBtn">＋ Add to Home Screen</button>
 
 <main>
   <!-- LEADERBOARD -->
@@ -139,7 +145,7 @@
       <button class="btn" id="exportBtn">Export Backup</button>
       <button class="btn ghost" id="importBtn">Import Backup</button>
       <input type="file" id="importFile" accept="application/json" hidden>
-      <div id="iosHint" class="hint" style="display:none;margin-top:14px">To install on iPhone: tap <b>Share</b> then <b>Add to Home Screen</b>.</div>
+      <button class="btn gold" id="installBtn2">＋ Add to Home Screen</button>
       <button class="btn ghost" id="resetBtn" style="color:var(--loss)">Reset All Data</button>
     </div>
   </section>
@@ -152,6 +158,14 @@
   <button class="tab" data-go="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Data</button>
 </nav>
 <div class="toast" id="toast"></div>
+<div class="modal" id="installModal" onclick="if(event.target===this)this.classList.remove('show')">
+  <div class="sheet">
+    <img src="icon-192.png" alt="">
+    <h3>Add Kandy Pool to your home screen</h3>
+    <div id="installSteps"></div>
+    <button class="btn" onclick="$('#installModal').classList.remove('show')">Got it</button>
+  </div>
+</div>
 
 <script>
 const KEY = 'kandyPool.v1';
@@ -356,14 +370,31 @@ render();
 /* ---------- Installable app ---------- */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 let deferredPrompt = null;
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; $('#installBtn').style.display = 'block'; });
-$('#installBtn').onclick = async () => {
-  if (!deferredPrompt) return;
-  deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; $('#installBtn').style.display = 'none';
-};
-window.addEventListener('appinstalled', () => { $('#installBtn').style.display = 'none'; toast('Kandy Pool installed'); });
-const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !standalone) $('#iosHint').style.display = 'block';
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const ua = navigator.userAgent;
+const isIOS = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (!standalone) $('#installBtn').style.display = 'block';
+else $('#installBtn2').style.display = 'none';
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; });
+async function addToHome(){
+  if (deferredPrompt){
+    deferredPrompt.prompt();
+    const r = await deferredPrompt.userChoice; deferredPrompt = null;
+    if (r.outcome === 'accepted') $('#installBtn').style.display = 'none';
+    return;
+  }
+  let steps;
+  if (isIOS && !/safari/i.test(ua) || /crios|fxios/i.test(ua)) steps = '<ol><li>Open this page in <b>Safari</b></li><li>Tap the <b>Share</b> button (square with arrow)</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b></li></ol>';
+  else if (isIOS) steps = '<ol><li>Tap the <b>Share</b> button (square with arrow) in the toolbar</li><li>Scroll down and tap <b>Add to Home Screen</b></li><li>Tap <b>Add</b></li></ol>';
+  else if (/samsungbrowser/i.test(ua)) steps = '<ol><li>Tap the <b>menu</b> (☰) at the bottom</li><li>Tap <b>Add page to</b> → <b>Home screen</b></li></ol>';
+  else if (/android/i.test(ua)) steps = '<ol><li>Tap the <b>⋮</b> menu at the top right</li><li>Tap <b>Add to Home screen</b> or <b>Install app</b></li><li>Tap <b>Install</b> / <b>Add</b></li></ol>';
+  else steps = '<ol><li>Open this link on your phone</li><li>Tap this button again to add it to your home screen</li></ol><p class="muted">On a computer, look for the install icon in the address bar.</p>';
+  $('#installSteps').innerHTML = steps + '<p class="muted" style="margin-top:8px">It then opens full-screen like an app, without the browser bars.</p>';
+  $('#installModal').classList.add('show');
+}
+$('#installBtn').onclick = addToHome;
+$('#installBtn2').onclick = addToHome;
+window.addEventListener('appinstalled', () => { $('#installBtn').style.display = 'none'; toast('Kandy Pool added to home screen'); });
 // Ask the browser to keep data from being cleared
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 </script>
