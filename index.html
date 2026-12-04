@@ -113,10 +113,17 @@
   <section id="record" class="screen">
     <h2>Record a Game</h2>
     <div class="card">
-      <label>1. Tap the winner</label>
-      <div class="pick" id="pickWinner"></div>
-      <label>2. Tap the loser</label>
-      <div class="pick" id="pickLoser"></div>
+      <div id="pickHint" class="hint"></div>
+      <div class="row">
+        <div><label for="p1">Player 1</label><select id="p1"></select></div>
+        <div class="vs">VS</div>
+        <div><label for="p2">Player 2</label><select id="p2"></select></div>
+      </div>
+      <label>Who won?</label>
+      <div class="row" id="winnerBtns">
+        <button class="chip" id="w1" type="button">Player 1</button>
+        <button class="chip" id="w2" type="button">Player 2</button>
+      </div>
       <label for="mDate">Date</label>
       <input type="date" id="mDate">
       <button class="btn gold" id="saveMatch">Save Result</button>
@@ -177,7 +184,7 @@ const KEY = 'kandyPool.v1', ME_KEY = 'kandyPool.me';
 const CFG = window.FIREBASE_CONFIG;
 const SHARED = !!(CFG && CFG.projectId);
 let db = {players:[], matches:[]};
-let pickW = null, pickL = null, curProfile = null;
+let curProfile = null;
 let me = null; try { me = localStorage.getItem(ME_KEY); } catch(e){}
 let fs = null, fsdb = null, myUid = null, connected = false;
 
@@ -243,22 +250,31 @@ function renderBoard(){
   }</tbody></table>`;
 }
 
+let p1 = null, p2 = null, winner = null; // winner: 1 or 2
 function renderPick(){
-  const chips = (role) => db.players.length < 2
-    ? `<div class="hint">Register at least two players first.</div>`
-    : [...db.players].sort((a,b)=>a.name.localeCompare(b.name)).map(p => {
-        const sel = role==='w' ? pickW===p.id : pickL===p.id;
-        const other = role==='w' ? pickL===p.id : pickW===p.id;
-        return `<button class="chip ${sel ? (role==='w'?'win':'lose') : ''}" ${other?'disabled':''} onclick="pick('${role}','${p.id}')">${esc(p.name)}</button>`;
-      }).join('');
-  $('#pickWinner').innerHTML = chips('w');
-  $('#pickLoser').innerHTML = chips('l');
+  const players = [...db.players].sort((a,b)=>a.name.localeCompare(b.name));
+  const ids = players.map(p => p.id);
+  if (!ids.includes(p1)) p1 = null;
+  if (!ids.includes(p2)) p2 = null;
+  if (!p1 && me && ids.includes(me) && p2 !== me) p1 = me;
+  const opts = (sel, other) => `<option value="">Select player…</option>` + players.map(p =>
+    `<option value="${p.id}" ${p.id===sel?'selected':''} ${p.id===other?'disabled':''}>${esc(p.name)}</option>`).join('');
+  $('#p1').innerHTML = opts(p1, p2);
+  $('#p2').innerHTML = opts(p2, p1);
+  $('#pickHint').textContent = players.length < 2 ? 'At least two players need to register first.' : '';
+  const b1 = $('#w1'), b2 = $('#w2');
+  b1.textContent = p1 ? pName(p1) : 'Player 1';
+  b2.textContent = p2 ? pName(p2) : 'Player 2';
+  b1.disabled = b2.disabled = !(p1 && p2);
+  if (!(p1 && p2)) winner = null;
+  b1.className = 'chip' + (winner===1 ? ' win' : winner===2 ? ' lose' : '');
+  b2.className = 'chip' + (winner===2 ? ' win' : winner===1 ? ' lose' : '');
   if (!$('#mDate').value) $('#mDate').value = today();
 }
-function pick(role,id){
-  if (role==='w') pickW = pickW===id ? null : id; else pickL = pickL===id ? null : id;
-  renderPick();
-}
+$('#p1').onchange = e => { p1 = e.target.value || null; winner = null; renderPick(); };
+$('#p2').onchange = e => { p2 = e.target.value || null; winner = null; renderPick(); };
+$('#w1').onclick = () => { winner = winner===1 ? null : 1; renderPick(); };
+$('#w2').onclick = () => { winner = winner===2 ? null : 2; renderPick(); };
 
 function matchRow(m, perspective){
   const del = canDelete(m) ? `<button class="del" title="Delete" onclick="delMatch('${m.id}')">×</button>` : '';
@@ -359,14 +375,16 @@ $('#addPlayer').onclick = async () => {
 $('#pName').addEventListener('keydown', e => { if (e.key==='Enter') $('#addPlayer').click(); });
 
 $('#saveMatch').onclick = () => {
-  if (!pickW || !pickL) return toast('Pick a winner and a loser');
+  if (!p1 || !p2) return toast('Choose both players');
+  if (!winner) return toast('Tap who won');
+  const pickW = winner===1 ? p1 : p2, pickL = winner===1 ? p2 : p1;
   const m = {w:pickW, l:pickL, date: $('#mDate').value || today(), ts: Date.now()};
   if (SHARED){
     if (!connected) return toast('Still connecting – try again in a moment');
     fs.addDoc(fs.collection(fsdb,'matches'), {...m, by: myUid}).catch(fail);
   } else { db.matches.push({id:uid(), ...m}); save(); }
   toast(`${pName(pickW)} beat ${pName(pickL)}`);
-  pickW = pickL = null; render();
+  winner = null; p2 = null; render();
 };
 
 function delMatch(id){
