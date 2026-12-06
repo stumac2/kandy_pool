@@ -165,6 +165,8 @@
       <button class="btn gold" id="installBtn2">＋ Add to Home Screen</button>
       <button class="btn ghost localOnly" id="resetBtn" style="color:var(--loss)">Reset All Data</button>
     </div>
+    <h2>Admin</h2>
+    <div class="card" id="adminCard"></div>
   </section>
 </main>
 
@@ -192,7 +194,7 @@ const SHARED = !!(CFG && CFG.projectId);
 let db = {players:[], matches:[]};
 let curProfile = null;
 let me = null; try { me = localStorage.getItem(ME_KEY); } catch(e){}
-let fs = null, fsdb = null, myUid = null, connected = false;
+let fs = null, fsdb = null, myUid = null, connected = false, isAdmin = !SHARED;
 
 function loadLocal(){
   let d; try { d = JSON.parse(localStorage.getItem(KEY)); } catch(e){}
@@ -243,7 +245,7 @@ function go(screen){
 document.querySelectorAll('.tab').forEach(t => t.onclick = () => go(t.dataset.go));
 
 /* ---------- Render ---------- */
-function render(){ renderBoard(); renderPick(); renderRecent(); renderPlayers(); }
+function render(){ renderBoard(); renderPick(); renderRecent(); renderPlayers(); renderAdmin(); }
 
 let period = 'all';
 try { period = localStorage.getItem('kandyPool.period') || 'all'; } catch(e){}
@@ -317,8 +319,8 @@ function renderRecent(){
   $('#recentCard').innerHTML = ms.length ? ms.map(m => matchRow(m)).join('') : `<div class="empty">No games recorded yet.</div>`;
 }
 
-function canDelete(m){ return !SHARED || (myUid && m.by===myUid); }
-function canEdit(p){ return !SHARED || (myUid && p.uid===myUid); }
+function canDelete(m){ return isAdmin || (myUid && m.by===myUid); }
+function canEdit(p){ return isAdmin || (myUid && p.uid===myUid); }
 function renderPlayers(){
   const mine = me && db.players.find(p => p.id===me);
   $('#meCard').innerHTML = mine ? `<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><div class="muted">This device is registered as</div><div class="pname" style="font-size:18px" onclick="showProfile('${mine.id}')">${esc(mine.name)}</div></div><button class="btn small ghost" onclick="notMe()">Not you?</button></div>` : '';
@@ -331,7 +333,7 @@ function renderPlayers(){
   $('#playerList').innerHTML = [...db.players].sort((a,b)=>a.name.localeCompare(b.name)).map(p => {
     const s = statsFor(p.id);
     return `<div class="list-item"><div><span class="pname" onclick="showProfile('${p.id}')">${esc(p.name)}</span><div class="muted">${s.wins}W – ${s.losses}L · ${pct(s.wins,s.games)}</div></div>
-      <button class="btn small ghost" onclick="showProfile('${p.id}')">Record</button></div>`;
+      <div style="display:flex;gap:6px">${canEdit(p) ? `<button class="btn small ghost" title="Edit name" onclick="renamePlayer('${p.id}')">✎ Edit</button>` : ''}<button class="btn small ghost" onclick="showProfile('${p.id}')">Record</button></div></div>`;
   }).join('');
 }
 
@@ -365,8 +367,8 @@ function showProfile(id, keepScroll){
     <h2>Match History</h2>
     <div class="card">${s.ms.length ? [...s.ms].reverse().map(m => matchRow(m,id)).join('') : `<div class="empty">No games yet.</div>`}</div>
     <div class="row" style="margin-bottom:10px">
-      ${canEdit(p) ? `<button class="btn ghost" onclick="renamePlayer('${id}')">Rename</button>` : ''}
-      ${!SHARED ? `<button class="btn ghost" style="color:var(--loss)" onclick="removePlayer('${id}')">Remove</button>` : ''}
+      ${canEdit(p) ? `<button class="btn ghost" onclick="renamePlayer('${id}')">✎ Edit Name</button>` : ''}
+      ${isAdmin ? `<button class="btn ghost" style="color:var(--loss)" onclick="removePlayer('${id}')">Remove</button>` : ''}
       ${SHARED && me!==id ? `<button class="btn ghost" onclick="claimMe('${id}')">This is me</button>` : ''}
     </div>`;
   document.querySelectorAll('.screen').forEach(sc => sc.classList.toggle('active', sc.id==='profile'));
@@ -386,10 +388,9 @@ $('#addPlayer').onclick = async () => {
   const firstForDevice = !(me && db.players.some(p => p.id===me));
   if (SHARED){
     if (!connected) return toast('Still connecting – try again in a moment');
-    const id = slug(name), ref = fs.doc(fsdb,'players',id);
+    let id = slug(name), ref = fs.doc(fsdb,'players',id);
     try {
-      const snap = await fs.getDoc(ref);
-      if (snap.exists()) return toast('That name is taken');
+      if ((await fs.getDoc(ref)).exists()){ id = id + '-' + uid().slice(-4); ref = fs.doc(fsdb,'players',id); }
       await fs.setDoc(ref, {name, nameLower:name.toLowerCase(), joined:today(), uid:myUid});
       if (firstForDevice) setMe(id);
     } catch(e){ return fail(e); }
@@ -422,15 +423,69 @@ function delMatch(id){
 function renamePlayer(id){
   const p = db.players.find(x => x.id===id); const n = (prompt('New name', p.name) || '').trim().replace(/\s+/g,' ');
   if (!n || n===p.name) return;
+  if (n.length > 30) return toast('Name is too long');
   if (db.players.some(x => x.id!==id && x.name.toLowerCase()===n.toLowerCase())) return toast('That name is taken');
-  if (SHARED) fs.updateDoc(fs.doc(fsdb,'players',id), {name:n, nameLower:n.toLowerCase()}).catch(fail);
-  else { p.name = n; save(); showProfile(id); }
+  if (SHARED) fs.updateDoc(fs.doc(fsdb,'players',id), {name:n, nameLower:n.toLowerCase()}).then(() => toast('Name updated')).catch(fail);
+  else { p.name = n; save(); refresh(); toast('Name updated'); }
 }
-function removePlayer(id){
+async function removePlayer(id){
   const n = db.matches.filter(m => m.w===id || m.l===id).length;
   if (!confirm(`Remove ${pName(id)}${n ? ` and their ${n} game(s)` : ''}?`)) return;
+  if (SHARED){
+    try {
+      await deleteDocs(db.matches.filter(m => m.w===id || m.l===id).map(m => fs.doc(fsdb,'matches',m.id)));
+      await fs.deleteDoc(fs.doc(fsdb,'players',id));
+      if (me===id) setMe(null);
+      toast('Player removed'); go('players');
+    } catch(e){ fail(e); }
+    return;
+  }
   db.players = db.players.filter(p => p.id!==id);
   db.matches = db.matches.filter(m => m.w!==id && m.l!==id); save(); go('players');
+}
+async function deleteDocs(refs){
+  for (let i = 0; i < refs.length; i += 400){
+    const b = fs.writeBatch(fsdb); refs.slice(i, i+400).forEach(r => b.delete(r)); await b.commit();
+  }
+}
+
+/* ---------- Admin ---------- */
+function renderAdmin(){
+  const c = $('#adminCard'); if (!c) return;
+  if (!SHARED){
+    c.innerHTML = `<p class="muted">Single-device mode: everyone on this device can edit.</p><button class="btn ghost" style="color:var(--loss)" onclick="clearResults()">Clear All Results</button>`;
+    return;
+  }
+  c.innerHTML = isAdmin
+    ? `<p><b class="live">● Admin mode on</b> <span class="muted">for this device</span></p>
+       <p class="muted" style="margin-top:6px">You can edit any name, delete any game, remove players, and clear results.</p>
+       <button class="btn ghost" style="color:var(--loss)" onclick="clearResults()">Clear All Results</button>
+       <button class="btn ghost" onclick="adminLock()">Turn Off Admin Mode</button>`
+    : `<p class="muted">Enter the admin PIN to manage the league from this device.</p>
+       <input id="adminPin" type="password" placeholder="Admin PIN" autocomplete="off" style="margin-top:10px">
+       <button class="btn" onclick="adminUnlock()">Unlock Admin</button>`;
+}
+async function adminUnlock(){
+  const pin = ($('#adminPin').value || '').trim();
+  if (!pin) return toast('Enter the PIN');
+  if (!connected) return toast('Still connecting – try again in a moment');
+  try {
+    await fs.setDoc(fs.doc(fsdb,'admins',myUid), {pin, since: today()});
+    isAdmin = true; toast('Admin mode on'); refresh(); renderAdmin();
+  } catch(e){ toast(/permission/i.test(e && e.message) ? 'Wrong PIN' : 'Could not connect'); }
+}
+async function adminLock(){
+  try { await fs.deleteDoc(fs.doc(fsdb,'admins',myUid)); } catch(e){}
+  isAdmin = false; toast('Admin mode off'); refresh(); renderAdmin();
+}
+async function clearResults(){
+  const n = db.matches.length;
+  if (!n) return toast('No results to clear');
+  if (!confirm(`Delete all ${n} game result(s) for everyone? Players stay registered. This cannot be undone.`)) return;
+  if (SHARED){
+    try { await deleteDocs(db.matches.map(m => fs.doc(fsdb,'matches',m.id))); toast('All results cleared'); }
+    catch(e){ fail(e); }
+  } else { db.matches = []; save(); render(); toast('All results cleared'); }
 }
 function notMe(){ setMe(null); render(); }
 function claimMe(id){ setMe(id); toast(`This device is now ${pName(id)}`); showProfile(id, true); }
@@ -474,6 +529,8 @@ async function startShared(){
     const auth = authM.getAuth(app);
     await authM.signInAnonymously(auth);
     myUid = auth.currentUser.uid; connected = true;
+    try { isAdmin = (await fsM.getDoc(fsM.doc(fsdb,'admins',myUid))).exists(); } catch(e){ isAdmin = false; }
+    renderAdmin();
     $('#syncStatus').innerHTML = '<span class="live">● Live</span> · shared league';
     fsM.onSnapshot(fsM.collection(fsdb,'players'), snap => { db.players = snap.docs.map(d => ({id:d.id, ...d.data()})); refresh(); }, fail);
     fsM.onSnapshot(fsM.collection(fsdb,'matches'), snap => { db.matches = snap.docs.map(d => ({id:d.id, ...d.data()})); refresh(); }, fail);
