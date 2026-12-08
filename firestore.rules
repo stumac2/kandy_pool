@@ -29,13 +29,22 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    function pl(id) { return /databases/$(database)/documents/players/$(id); }
+    function validSingles(d) {
+      return !('d' in d) && d.w is string && d.l is string && d.w != d.l
+        && exists(pl(d.w)) && exists(pl(d.l));
+    }
+    function validDoubles(d) {
+      return d.d == true && d.w1 is string && d.w2 is string && d.l1 is string && d.l2 is string
+        && [d.w1, d.w2, d.l1, d.l2].toSet().size() == 4
+        && exists(pl(d.w1)) && exists(pl(d.w2)) && exists(pl(d.l1)) && exists(pl(d.l2));
+    }
+
     match /matches/{matchId} {
       allow read: if true;
       allow create: if signedIn()
         && request.resource.data.by == request.auth.uid
-        && request.resource.data.w != request.resource.data.l
-        && exists(/databases/$(database)/documents/players/$(request.resource.data.w))
-        && exists(/databases/$(database)/documents/players/$(request.resource.data.l));
+        && (validSingles(request.resource.data) || validDoubles(request.resource.data));
       allow delete: if signedIn() && (resource.data.by == request.auth.uid || isAdmin());
       allow update: if false;
     }
