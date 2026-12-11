@@ -123,6 +123,13 @@
   .prize-status{font-size:12px;color:#d9d2bf;line-height:1.35;margin-top:1px}
   .prize-status b{color:#fff}
   #tigerLogo{height:30px;max-width:60px;object-fit:contain;background:#fff;border-radius:6px;padding:2px}
+  .win-row{display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-top:1px solid var(--line)}
+  .win-row:first-child{border-top:0;padding-top:2px}
+  .win-month{font-family:Oswald;text-transform:uppercase;letter-spacing:.04em;font-size:14px;min-width:78px;line-height:1.25}
+  .win-month small{display:block;color:var(--muted);font-size:11px}
+  .win-game{font-size:14px;line-height:1.5}
+  .win-game .tag{display:inline-block;min-width:44px;font-size:11px;font-weight:700;color:var(--muted)}
+  .live-tag{font-size:10px;font-weight:700;background:var(--gold);color:var(--ink);border-radius:10px;padding:1px 6px;margin-left:4px;vertical-align:middle}
   .hint{font-size:13px;color:var(--muted);margin-top:4px}
 </style>
 </head>
@@ -154,6 +161,8 @@
     <p class="muted" id="boardNote" style="text-align:center;margin:-2px 0 10px;font-size:12px"></p>
     <div class="card" id="boardCard"></div>
     <div id="teamsWrap" style="display:none"><h2>Best Teams</h2><div class="card" id="teamsCard"></div></div>
+    <h2>Monthly Winners</h2>
+    <div class="card" id="winnersCard"></div>
   </section>
 
   <!-- RECORD -->
@@ -369,7 +378,48 @@ function renderPrize(){
 }
 document.querySelectorAll('#gameBtns button').forEach(b => b.onclick = () => setBoardGame(b.dataset.g));
 function setBoardGame(g){ boardGame = g; try { localStorage.setItem('kandyPool.boardGame', g); } catch(e){} refresh(); }
+// Winner of a month = top of that game's singles table with the minimum games (same rule as the prize)
+function monthWinner(ym, game){
+  const from = ym + '-01';
+  const [y, mo] = ym.split('-').map(Number);
+  const to = ymd(new Date(y, mo, 0)); // last day of month
+  const rows = db.players.map(p => {
+    const ms = db.matches.filter(m => gameOf(m)===game && !isD(m) && inMatch(m, p.id) && m.date >= from && m.date <= to);
+    const wins = ms.filter(m => wonBy(m, p.id)).length;
+    return {p, games: ms.length, wins, losses: ms.length - wins, ratio: ms.length ? wins/ms.length : 0};
+  }).filter(r => r.games >= PRIZE_MIN_GAMES)
+    .sort((a,b) => b.ratio-a.ratio || b.wins-a.wins || a.losses-b.losses);
+  return rows[0] || null;
+}
+function monthList(){
+  if (!db.matches.length) return [];
+  const first = db.matches.reduce((a,m) => m.date < a ? m.date : a, db.matches[0].date).slice(0,7);
+  const cur = today().slice(0,7), out = [];
+  let [y, mo] = first.split('-').map(Number);
+  while (`${y}-${String(mo).padStart(2,'0')}` <= cur){ out.push(`${y}-${String(mo).padStart(2,'0')}`); mo++; if (mo>12){ mo=1; y++; } }
+  return out.reverse();
+}
+function titlesFor(id){
+  const cur = today().slice(0,7);
+  return monthList().filter(ym => ym < cur).reduce((n, ym) => n + (['9','8'].filter(g => { const w = monthWinner(ym, g); return w && w.p.id===id; }).length), 0);
+}
+function renderWinners(){
+  const el = $('#winnersCard'); if (!el) return;
+  const cur = today().slice(0,7), months = monthList();
+  if (!months.length){ el.innerHTML = `<div class="empty">No games played yet.</div>`; return; }
+  const line = (ym, g) => {
+    const w = monthWinner(ym, g);
+    const who = w ? `<span class="pname" onclick="showProfile('${w.p.id}')">${esc(w.p.name)}</span> <span class="muted">${pct(w.wins,w.games)} · ${w.games} games</span>` : `<span class="muted">No qualifier</span>`;
+    return `<div class="win-game"><span class="tag">${GAME_LABEL[g].toUpperCase()}</span>${g==='9' && w && ym<cur ? '🏆 ' : ''}${who}</div>`;
+  };
+  el.innerHTML = months.map(ym => {
+    const [y, mo] = ym.split('-').map(Number);
+    const name = new Date(y, mo-1, 1).toLocaleDateString(undefined, {month:'short'});
+    return `<div class="win-row"><div class="win-month">${name}<small>${y}${ym===cur ? '<span class="live-tag">LIVE</span>' : ''}</small></div><div>${line(ym,'9')}${line(ym,'8')}</div></div>`;
+  }).join('') + `<p class="muted" style="margin-top:10px;font-size:12px">Winner = top of that month's Singles table with ${PRIZE_MIN_GAMES}+ games. 🏆 = Tiger Beer bucket (9 Ball). The current month is still in play.</p>`;
+}
 function renderBoard(){
+  renderWinners();
   renderPrize();
   document.querySelectorAll('#gameBtns button').forEach(b => b.classList.toggle('on', b.dataset.g===boardGame));
   document.querySelectorAll('#periodBtns button').forEach(b => b.classList.toggle('on', b.dataset.p===period));
@@ -506,6 +556,7 @@ function showProfile(id, keepScroll){
       </div>
       <div class="row muted"><div>Current streak: <b>${s.streak}</b></div><div>Best win streak: <b>${s.best}</b></div></div>
       ${last10.length ? `<label>Last ${last10.length} games</label><div class="form-dots">${last10.map(r=>`<span class="dot ${r}">${r}</span>`).join('')}</div>` : ''}
+      ${titlesFor(id) ? `<div style="margin-top:10px;font-weight:600">🏆 Monthly titles: ${titlesFor(id)}</div>` : ''}
       <div class="muted" style="margin-top:10px">Registered ${fmtDate(p.joined)}</div>
     </div>
     ${d.games ? `<label style="margin-top:0">${GAME_LABEL[boardGame]} Doubles</label>
@@ -647,7 +698,7 @@ async function adminLock(){
 async function clearResults(){
   const n = db.matches.length;
   if (!n) return toast('No results to clear');
-  if (!confirm(`Delete all ${n} game result(s) for everyone? Players stay registered. This cannot be undone.`)) return;
+  if (!confirm(`Delete all ${n} game result(s) for everyone? Players stay registered, but the Monthly Winners history will be wiped too. Tip: Export Backup first. This cannot be undone.`)) return;
   if (SHARED){
     try { await deleteDocs(db.matches.map(m => fs.doc(fsdb,'matches',m.id))); toast('All results cleared'); }
     catch(e){ fail(e); }
