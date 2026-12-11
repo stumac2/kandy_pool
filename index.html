@@ -12,6 +12,23 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kandy Pool">
 <link rel="manifest" href="manifest.json">
+<script>
+// If the phone browser is in "Desktop site" mode it ignores the mobile layout.
+// Detect that and scale the page back up to phone size.
+(function(){
+  function fit(){
+    var el = document.documentElement;
+    var touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+    var sw = Math.min(screen.width, screen.height) === screen.width ? screen.width : screen.width;
+    el.style.zoom = '';
+    var w = window.innerWidth;
+    if (touch && sw && sw < 900 && w > sw * 1.4) el.style.zoom = (w / sw).toFixed(3);
+  }
+  fit();
+  window.addEventListener('resize', fit);
+  window.addEventListener('orientationchange', function(){ setTimeout(fit, 300); });
+})();
+</script>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root{
