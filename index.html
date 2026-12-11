@@ -153,7 +153,7 @@
       <img id="tigerLogo" src="tiger-logo.png" alt="Tiger Beer" onerror="this.remove()">
     </div>
     <h2 id="boardTitle">Leaderboard</h2>
-    <div class="seg game" id="gameBtns"><button data-g="9">9 Ball</button><button data-g="8">8 Ball</button></div>
+    <div class="seg game" id="gameBtns"><button data-g="8">8 Ball</button><button data-g="9">9 Ball</button></div>
     <div class="seg mode" id="modeBtns"><button data-m="s">Singles</button><button data-m="d">Doubles</button></div>
     <div class="seg" id="periodBtns">
       <button data-p="day">Today</button><button data-p="week">Week</button><button data-p="month">Month</button><button data-p="year">Year</button><button data-p="all">All Time</button>
@@ -169,7 +169,7 @@
   <section id="record" class="screen">
     <h2>Record a Game</h2>
     <div class="card">
-      <div class="seg game" id="recGameBtns"><button data-g="9">9 Ball</button><button data-g="8">8 Ball</button></div>
+      <div class="seg game" id="recGameBtns"><button data-g="8">8 Ball</button><button data-g="9">9 Ball</button></div>
       <div class="seg mode" id="recModeBtns"><button data-m="s">Singles</button><button data-m="d">Doubles</button></div>
       <div id="pickHint" class="hint"></div>
       <div class="row" style="align-items:flex-start">
@@ -215,7 +215,7 @@
       <p class="muted" style="margin:4px 0 14px">Point your phone camera at the code, enter your name and tap <b>Register Me</b>.</p>
       <img src="qr-join.png" alt="QR code to join the Kandy Pool League" style="width:100%;max-width:340px;aspect-ratio:1;border:6px solid var(--gold);border-radius:16px;background:#fff;padding:8px">
       <p class="muted" style="margin-top:12px;word-break:break-all">stumac2.github.io/kandy_pool</p>
-      <p style="margin-top:10px;font-weight:600">🏆 Top of the monthly Singles board wins a <span style="color:var(--gold-d)">free bucket of Tiger Beer!</span> <span class="muted">(9 Ball Singles)</span></p>
+      <p style="margin-top:10px;font-weight:600">🏆 Top of the monthly Singles board wins a <span style="color:var(--gold-d)">free bucket of Tiger Beer!</span> <span class="muted">(8 Ball Singles)</span></p>
       <div class="row" style="margin-top:4px">
         <button class="btn gold" id="shareJoin">Share Link</button>
         <button class="btn ghost" id="copyJoin">Copy Link</button>
@@ -294,10 +294,10 @@ const loseIds = m => isD(m) ? [m.l1, m.l2] : [m.l];
 const inMatch = (m, id) => winIds(m).includes(id) || loseIds(m).includes(id);
 const wonBy = (m, id) => winIds(m).includes(id);
 const teamName = ids => ids.map(pName).join(' & ');
-const gameOf = m => m.g === '8' ? '8' : '9';
+const gameOf = m => m.g === '9' ? '9' : '8'; // games saved without a type are 8 Ball
 const GAME_LABEL = {'9':'9 Ball', '8':'8 Ball'};
-let boardGame = '9';
-try { boardGame = localStorage.getItem('kandyPool.boardGame') || '9'; } catch(e){}
+let boardGame = '8';
+try { boardGame = localStorage.getItem('kandyPool.game') || '8'; } catch(e){}
 function statsFor(id, from, mode='s', game=boardGame){
   const ms = sortedMatches().filter(m => gameOf(m) === game && isD(m) === (mode==='d') && inMatch(m, id) && (!from || m.date >= from));
   const wins = ms.filter(m => wonBy(m, id)).length, losses = ms.length - wins;
@@ -366,18 +366,18 @@ const BOARD_MIN_GAMES = 10; // minimum games to appear on Month / Year / All Tim
 function renderPrize(){
   const el = $('#prizeStatus'); if (!el) return;
   const from = periodStart('month');
-  const q = db.players.map(p => ({p, ...statsFor(p.id, from, 's', '9')})).filter(r => r.games >= PRIZE_MIN_GAMES)
+  const q = db.players.map(p => ({p, ...statsFor(p.id, from, 's', '8')})).filter(r => r.games >= PRIZE_MIN_GAMES)
     .sort((a,b) => b.ratio-a.ratio || b.wins-a.wins || a.losses-b.losses);
   const now = new Date(), end = new Date(now.getFullYear(), now.getMonth()+1, 0);
   const left = end.getDate() - now.getDate();
   const month = now.toLocaleDateString(undefined, {month:'long'});
   const lead = q.length ? `Leader: <b>${esc(q[0].p.name)}</b> (${pct(q[0].wins,q[0].games)})` : `No qualifier yet`;
-  const mine = me && db.players.some(p => p.id===me) ? statsFor(me, from, 's', '9') : null;
+  const mine = me && db.players.some(p => p.id===me) ? statsFor(me, from, 's', '8') : null;
   const myLine = mine && mine.games < PRIZE_MIN_GAMES ? ` · you need <b>${PRIZE_MIN_GAMES - mine.games}</b> more` : '';
-  el.innerHTML = `${lead}${myLine} · ${left === 0 ? '<b>last day!</b>' : `<b>${left}</b> day${left===1?'':'s'} left`}<br><span style="opacity:.75">Top of 9 Ball Singles · min ${PRIZE_MIN_GAMES} games</span>`;
+  el.innerHTML = `${lead}${myLine} · ${left === 0 ? '<b>last day!</b>' : `<b>${left}</b> day${left===1?'':'s'} left`}<br><span style="opacity:.75">Top of 8 Ball Singles · min ${PRIZE_MIN_GAMES} games</span>`;
 }
 document.querySelectorAll('#gameBtns button').forEach(b => b.onclick = () => setBoardGame(b.dataset.g));
-function setBoardGame(g){ boardGame = g; try { localStorage.setItem('kandyPool.boardGame', g); } catch(e){} refresh(); }
+function setBoardGame(g){ boardGame = g; try { localStorage.setItem('kandyPool.game', g); } catch(e){} refresh(); }
 // Winner of a month = top of that game's singles table with the minimum games (same rule as the prize)
 function monthWinner(ym, game){
   const from = ym + '-01';
@@ -401,7 +401,7 @@ function monthList(){
 }
 function titlesFor(id){
   const cur = today().slice(0,7);
-  return monthList().filter(ym => ym < cur).reduce((n, ym) => n + (['9','8'].filter(g => { const w = monthWinner(ym, g); return w && w.p.id===id; }).length), 0);
+  return monthList().filter(ym => ym < cur).reduce((n, ym) => n + (['8','9'].filter(g => { const w = monthWinner(ym, g); return w && w.p.id===id; }).length), 0);
 }
 function renderWinners(){
   const el = $('#winnersCard'); if (!el) return;
@@ -410,13 +410,13 @@ function renderWinners(){
   const line = (ym, g) => {
     const w = monthWinner(ym, g);
     const who = w ? `<span class="pname" onclick="showProfile('${w.p.id}')">${esc(w.p.name)}</span> <span class="muted">${pct(w.wins,w.games)} · ${w.games} games</span>` : `<span class="muted">No qualifier</span>`;
-    return `<div class="win-game"><span class="tag">${GAME_LABEL[g].toUpperCase()}</span>${g==='9' && w && ym<cur ? '🏆 ' : ''}${who}</div>`;
+    return `<div class="win-game"><span class="tag">${GAME_LABEL[g].toUpperCase()}</span>${g==='8' && w && ym<cur ? '🏆 ' : ''}${who}</div>`;
   };
   el.innerHTML = months.map(ym => {
     const [y, mo] = ym.split('-').map(Number);
     const name = new Date(y, mo-1, 1).toLocaleDateString(undefined, {month:'short'});
-    return `<div class="win-row"><div class="win-month">${name}<small>${y}${ym===cur ? '<span class="live-tag">LIVE</span>' : ''}</small></div><div>${line(ym,'9')}${line(ym,'8')}</div></div>`;
-  }).join('') + `<p class="muted" style="margin-top:10px;font-size:12px">Winner = top of that month's Singles table with ${PRIZE_MIN_GAMES}+ games. 🏆 = Tiger Beer bucket (9 Ball). The current month is still in play.</p>`;
+    return `<div class="win-row"><div class="win-month">${name}<small>${y}${ym===cur ? '<span class="live-tag">LIVE</span>' : ''}</small></div><div>${line(ym,'8')}${line(ym,'9')}</div></div>`;
+  }).join('') + `<p class="muted" style="margin-top:10px;font-size:12px">Winner = top of that month's Singles table with ${PRIZE_MIN_GAMES}+ games. 🏆 = Tiger Beer bucket (8 Ball). The current month is still in play.</p>`;
 }
 function renderBoard(){
   renderWinners();
@@ -450,9 +450,9 @@ function renderBoard(){
   }</tbody></table>`;
 }
 
-let recGame = '9';
-try { recGame = localStorage.getItem('kandyPool.recGame') || '9'; } catch(e){}
-document.querySelectorAll('#recGameBtns button').forEach(b => b.onclick = () => { recGame = b.dataset.g; try { localStorage.setItem('kandyPool.recGame', recGame); } catch(e){} renderPick(); });
+let recGame = '8';
+try { recGame = localStorage.getItem('kandyPool.recGame2') || '8'; } catch(e){}
+document.querySelectorAll('#recGameBtns button').forEach(b => b.onclick = () => { recGame = b.dataset.g; try { localStorage.setItem('kandyPool.recGame2', recGame); } catch(e){} renderPick(); });
 let recMode = 's', winner = null; // winner: 1 = left side, 2 = right side
 const sel = {p1:null, p2:null, p3:null, p4:null};
 const slots = () => recMode==='d' ? ['p1','p3','p2','p4'] : ['p1','p2'];
@@ -523,7 +523,7 @@ function renderPlayers(){
   if (!db.players.length){ $('#playerList').innerHTML = `<div class="empty">No players registered.</div>`; return; }
   $('#playerList').innerHTML = [...db.players].sort((a,b)=>a.name.localeCompare(b.name)).map(p => {
     const n9 = statsFor(p.id, null, 's', '9'), n8 = statsFor(p.id, null, 's', '8');
-    return `<div class="list-item"><div><span class="pname" onclick="showProfile('${p.id}')">${esc(p.name)}</span><div class="muted">9 Ball ${n9.wins}W–${n9.losses}L${n8.games ? ` · 8 Ball ${n8.wins}W–${n8.losses}L` : ''}</div></div>
+    return `<div class="list-item"><div><span class="pname" onclick="showProfile('${p.id}')">${esc(p.name)}</span><div class="muted">8 Ball ${n8.wins}W–${n8.losses}L${n9.games ? ` · 9 Ball ${n9.wins}W–${n9.losses}L` : ''}</div></div>
       <div style="display:flex;gap:6px">${canEdit(p) ? `<button class="btn small ghost" title="Edit name" onclick="renamePlayer('${p.id}')">✎ Edit</button>` : ''}<button class="btn small ghost" onclick="showProfile('${p.id}')">Record</button></div></div>`;
   }).join('');
 }
@@ -545,7 +545,7 @@ function showProfile(id, keepScroll){
   $('#profile').innerHTML = `
     <button class="back" onclick="go('board')">‹ Back</button>
     <h2>${esc(p.name)}</h2>
-    <div class="seg game">${['9','8'].map(g => `<button class="${g===boardGame?'on':''}" onclick="boardGame='${g}';try{localStorage.setItem('kandyPool.boardGame','${g}')}catch(e){};showProfile('${id}',true)">${GAME_LABEL[g]}</button>`).join('')}</div>
+    <div class="seg game">${['8','9'].map(g => `<button class="${g===boardGame?'on':''}" onclick="boardGame='${g}';try{localStorage.setItem('kandyPool.game','${g}')}catch(e){};showProfile('${id}',true)">${GAME_LABEL[g]}</button>`).join('')}</div>
     <label style="margin-top:0">${GAME_LABEL[boardGame]} Singles</label>
     <div class="card">
       <div class="stats">
@@ -623,7 +623,7 @@ $('#saveMatch').onclick = () => {
   const m = recMode==='d'
     ? {d:true, w1:W[0], w2:W[1], l1:Lo[0], l2:Lo[1], date: $('#mDate').value || today(), ts: Date.now()}
     : {w:W[0], l:Lo[0], date: $('#mDate').value || today(), ts: Date.now()};
-  if (recGame === '8') m.g = '8';
+  if (recGame === '9') m.g = '9';
   if (SHARED){
     if (!connected) return toast('Still connecting – try again in a moment');
     fs.addDoc(fs.collection(fsdb,'matches'), {...m, by: myUid}).catch(fail);
