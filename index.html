@@ -151,9 +151,9 @@
     <div class="seg" id="periodBtns">
       <button data-p="day">Today</button><button data-p="week">Week</button><button data-p="month">Month</button><button data-p="year">Year</button><button data-p="all">All Time</button>
     </div>
+    <p class="muted" id="boardNote" style="text-align:center;margin:-2px 0 10px;font-size:12px"></p>
     <div class="card" id="boardCard"></div>
     <div id="teamsWrap" style="display:none"><h2>Best Teams</h2><div class="card" id="teamsCard"></div></div>
-    <p class="muted" style="text-align:center">Ranked by win ratio, then total wins. Tap a player for their record.</p>
   </section>
 
   <!-- RECORD -->
@@ -353,6 +353,7 @@ function renderTeams(from){
   }</tbody></table>`;
 }
 const PRIZE_MIN_GAMES = 10;
+const BOARD_MIN_GAMES = 10; // minimum games to appear on Month / Year / All Time tables
 function renderPrize(){
   const el = $('#prizeStatus'); if (!el) return;
   const from = periodStart('month');
@@ -377,8 +378,18 @@ function renderBoard(){
   const from = periodStart(period);
   if (boardMode==='d') renderTeams(from); else $('#teamsWrap').style.display = 'none';
   let rows = db.players.map(p => ({p, ...statsFor(p.id, from, boardMode)}));
-  if (from || boardMode==='d') rows = rows.filter(r => r.games > 0);
-  if (db.players.length && !rows.length){ $('#boardCard').innerHTML = `<div class="empty">No ${GAME_LABEL[boardGame]} ${boardMode==='d'?'doubles':'singles'} games played ${PERIOD_LABEL[period]} yet.</div>`; return; }
+  rows = rows.filter(r => r.games > 0);
+  const minApplies = ['month','year','all'].includes(period);
+  const hidden = minApplies ? rows.filter(r => r.games < BOARD_MIN_GAMES).length : 0;
+  if (minApplies) rows = rows.filter(r => r.games >= BOARD_MIN_GAMES);
+  const kind = `${GAME_LABEL[boardGame]} ${boardMode==='d'?'doubles':'singles'}`;
+  $('#boardNote').innerHTML = (minApplies
+    ? `<b>Month, Year and All Time tables only show players with ${BOARD_MIN_GAMES}+ games.</b>${hidden ? ` ${hidden} player${hidden===1?' has':'s have'} fewer and ${hidden===1?'is':'are'} not shown yet.` : ''}<br>`
+    : `Today and Week show everyone who played.<br>`) + 'Ranked by win ratio, then total wins. Tap a player for their record.';
+  if (db.players.length && !rows.length){
+    $('#boardCard').innerHTML = `<div class="empty">${hidden ? `No one has played ${BOARD_MIN_GAMES} ${kind} games ${PERIOD_LABEL[period] || 'in total'} yet.` : `No ${kind} games played ${PERIOD_LABEL[period]} yet.`}</div>`;
+    return;
+  }
   rows = rows
     .sort((a,b) => (b.games>0)-(a.games>0) || b.ratio-a.ratio || b.wins-a.wins || a.losses-b.losses || a.p.name.localeCompare(b.p.name));
   if (!rows.length){ $('#boardCard').innerHTML = `<div class="empty">No players yet.<br><button class="btn small" style="margin-top:12px" onclick="go('players')">Register players</button></div>`; return; }
