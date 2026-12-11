@@ -114,6 +114,16 @@
   .seg.mode button{color:#a89f88;font-size:15px}
   .seg.mode button.on{background:var(--gold);color:var(--ink)}
   #winnerBtns .chip{font-size:14px}
+  .prize{background:var(--ink);color:#fff;border-radius:16px;padding:14px 16px;margin-bottom:16px;border:2px solid var(--gold);box-shadow:0 4px 14px rgba(0,0,0,.15)}
+  .prize-top{display:flex;align-items:center;gap:12px}
+  .bucket{width:48px;height:48px;flex:0 0 48px}
+  .prize-kicker{font-family:Oswald;text-transform:uppercase;letter-spacing:.08em;font-size:12px;color:var(--gold)}
+  .prize-title{font-family:Oswald;text-transform:uppercase;letter-spacing:.03em;font-size:21px;line-height:1.15}
+  #tigerLogo{height:44px;max-width:90px;object-fit:contain;background:#fff;border-radius:8px;padding:4px}
+  .prize-text{font-size:13px;color:#d9d2bf;margin-top:10px;line-height:1.45}
+  .prize-text b{color:#fff}
+  .prize-status{margin-top:10px;padding-top:10px;border-top:1px solid #3a3326;font-size:13px;color:#d9d2bf;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .prize-status b{color:var(--gold)}
   .hint{font-size:13px;color:var(--muted);margin-top:4px}
 </style>
 </head>
@@ -128,6 +138,18 @@
 <main>
   <!-- LEADERBOARD -->
   <section id="board" class="screen active">
+    <div class="prize" id="prizeCard">
+      <div class="prize-top">
+        <svg class="bucket" viewBox="0 0 64 64" aria-hidden="true"><path d="M20 14l3-8h3l-2 8M30 13l1-9h3l-1 9M39 14l2-8h3l-3 8" fill="#C9A227" stroke="#14110c" stroke-width="1.5"/><path d="M10 18h44l-6 40H16z" fill="#C9A227" stroke="#14110c" stroke-width="2.5" stroke-linejoin="round"/><path d="M8 16h48v6H8z" fill="#14110c"/><path d="M18 30h28M19 40h26" stroke="#14110c" stroke-width="2" opacity=".35"/></svg>
+        <div style="flex:1">
+          <div class="prize-kicker">Monthly League Prize</div>
+          <div class="prize-title">Free Bucket of Tiger Beer</div>
+        </div>
+        <img id="tigerLogo" src="tiger-logo.png" alt="Tiger Beer" onerror="this.remove()">
+      </div>
+      <p class="prize-text">Finish the month top of the <b>Singles</b> leaderboard to win. Minimum <b id="prizeMin">10</b> singles games in the month to qualify.</p>
+      <div class="prize-status" id="prizeStatus"></div>
+    </div>
     <h2 id="boardTitle">Leaderboard</h2>
     <div class="seg mode" id="modeBtns"><button data-m="s">Singles</button><button data-m="d">Doubles</button></div>
     <div class="seg" id="periodBtns">
@@ -187,6 +209,7 @@
       <p class="muted" style="margin:4px 0 14px">Point your phone camera at the code, enter your name and tap <b>Register Me</b>.</p>
       <img src="qr-join.png" alt="QR code to join the Kandy Pool League" style="width:100%;max-width:340px;aspect-ratio:1;border:6px solid var(--gold);border-radius:16px;background:#fff;padding:8px">
       <p class="muted" style="margin-top:12px;word-break:break-all">stumac2.github.io/kandy_pool</p>
+      <p style="margin-top:10px;font-weight:600">🏆 Top of the monthly Singles board wins a <span style="color:var(--gold-d)">free bucket of Tiger Beer!</span></p>
       <div class="row" style="margin-top:4px">
         <button class="btn gold" id="shareJoin">Share Link</button>
         <button class="btn ghost" id="copyJoin">Copy Link</button>
@@ -328,7 +351,23 @@ function renderTeams(from){
     rows.slice(0,10).map((r,i) => `<tr><td><span class="rank ${i<3?'r'+(i+1):''}">${i+1}</span></td><td style="text-align:left;font-weight:600">${esc(teamName(r.ids))}</td><td>${r.w+r.l}</td><td>${r.w}</td><td>${r.l}</td><td class="pct">${pct(r.w,r.w+r.l)}</td></tr>`).join('')
   }</tbody></table>`;
 }
+const PRIZE_MIN_GAMES = 10;
+function renderPrize(){
+  const el = $('#prizeStatus'); if (!el) return;
+  $('#prizeMin').textContent = PRIZE_MIN_GAMES;
+  const from = periodStart('month');
+  const q = db.players.map(p => ({p, ...statsFor(p.id, from, 's')})).filter(r => r.games >= PRIZE_MIN_GAMES)
+    .sort((a,b) => b.ratio-a.ratio || b.wins-a.wins || a.losses-b.losses);
+  const now = new Date(), end = new Date(now.getFullYear(), now.getMonth()+1, 0);
+  const left = end.getDate() - now.getDate();
+  const month = now.toLocaleDateString(undefined, {month:'long'});
+  const lead = q.length ? `${month} leader: <b>${esc(q[0].p.name)}</b> · ${pct(q[0].wins,q[0].games)} from ${q[0].games} games` : `No one has played ${PRIZE_MIN_GAMES} games in ${month} yet`;
+  const mine = me && db.players.some(p => p.id===me) ? statsFor(me, from, 's') : null;
+  const myLine = mine && mine.games < PRIZE_MIN_GAMES ? ` · You need <b>${PRIZE_MIN_GAMES - mine.games}</b> more to qualify` : '';
+  el.innerHTML = `<span>${lead}${myLine}</span><span>${left === 0 ? '<b>Last day!</b>' : `<b>${left}</b> day${left===1?'':'s'} left`}</span>`;
+}
 function renderBoard(){
+  renderPrize();
   document.querySelectorAll('#periodBtns button').forEach(b => b.classList.toggle('on', b.dataset.p===period));
   document.querySelectorAll('#modeBtns button').forEach(b => b.classList.toggle('on', b.dataset.m===boardMode));
   $('#boardTitle').textContent = boardMode==='d' ? 'Doubles Leaderboard' : 'Singles Leaderboard';
