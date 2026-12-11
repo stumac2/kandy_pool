@@ -162,6 +162,21 @@
   <section id="profile" class="screen"></section>
 
   <!-- SETTINGS -->
+  <!-- JOIN -->
+  <section id="join" class="screen">
+    <h2>Join the League</h2>
+    <div class="card" style="text-align:center">
+      <p style="font-family:Oswald;font-size:22px;letter-spacing:.04em;text-transform:uppercase">Scan to sign up</p>
+      <p class="muted" style="margin:4px 0 14px">Point your phone camera at the code, enter your name and tap <b>Register Me</b>.</p>
+      <img src="qr-join.png" alt="QR code to join the Kandy Pool League" style="width:100%;max-width:340px;aspect-ratio:1;border:6px solid var(--gold);border-radius:16px;background:#fff;padding:8px">
+      <p class="muted" style="margin-top:12px;word-break:break-all">stumac2.github.io/kandy_pool</p>
+      <div class="row" style="margin-top:4px">
+        <button class="btn gold" id="shareJoin">Share Link</button>
+        <button class="btn ghost" id="copyJoin">Copy Link</button>
+      </div>
+    </div>
+  </section>
+
   <section id="more" class="screen">
     <h2>Data</h2>
     <div class="card">
@@ -181,6 +196,7 @@
   <button class="tab active" data-go="board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 21V11M16 21V7M12 21V3M4 21h16"/></svg>Leaders</button>
   <button class="tab" data-go="record"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><text x="12" y="14.5" font-size="6" text-anchor="middle" fill="currentColor" stroke="none">8</text></svg>Record</button>
   <button class="tab" data-go="players"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11h6M20 8v6"/></svg>Players</button>
+  <button class="tab" data-go="join"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v1M14 20h1M17 17h4v4h-4"/></svg>Join</button>
   <button class="tab" data-go="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Data</button>
 </nav>
 <div class="toast" id="toast"></div>
@@ -585,6 +601,17 @@ $('#importFile').onchange = e => {
 $('#resetBtn').onclick = () => {
   if (!confirm('Delete ALL players and games? This cannot be undone.')) return;
   db = {players:[], matches:[]}; save(); render(); toast('All data cleared');
+};
+
+/* ---------- Join page ---------- */
+const JOIN_URL = 'https://stumac2.github.io/kandy_pool/?join';
+$('#shareJoin').onclick = async () => {
+  if (navigator.share){ try { await navigator.share({title:'Kandy Pool League', text:'Join the Kandy Pool League', url: JOIN_URL}); } catch(e){} }
+  else $('#copyJoin').click();
+};
+$('#copyJoin').onclick = async () => {
+  try { await navigator.clipboard.writeText(JOIN_URL); toast('Link copied'); }
+  catch(e){ prompt('Copy this link:', JOIN_URL); }
 };
 
 /* ---------- Start up ---------- */
