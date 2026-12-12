@@ -280,13 +280,20 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pName = id => (db.players.find(p => p.id === id) || {name:'(removed)'}).name;
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+// The league day runs 4am to 4am: a game at 1am belongs to the night before.
+const DAY_START_HOUR = 4;
+const ymdOf = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const leagueNow = (t = Date.now()) => new Date(t - DAY_START_HOUR * 3600e3);
+const today = () => ymdOf(leagueNow());
+// Date a game counts for. If it was saved with the default date, use its save time (4am cut-off);
+// if someone picked a different date, respect that.
+const matchDate = m => (m.ts && m.date === ymdOf(new Date(m.ts))) || (m.ts && m.date === ymdOf(leagueNow(m.ts))) ? ymdOf(leagueNow(m.ts)) : m.date;
 const fmtDate = d => new Date(d + 'T00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
 const pct = (w,g) => g ? (w/g*100).toFixed(0) + '%' : '–';
 
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),1800); }
 
-function sortedMatches(){ return [...db.matches].sort((a,b)=> a.date===b.date ? a.ts-b.ts : a.date<b.date?-1:1); }
+function sortedMatches(){ return [...db.matches].sort((a,b)=> { const da = matchDate(a), dbb = matchDate(b); return da===dbb ? a.ts-b.ts : da<dbb?-1:1; }); }
 
 const isD = m => !!m.d;
 const winIds = m => isD(m) ? [m.w1, m.w2] : [m.w];
@@ -298,7 +305,7 @@ const gameOf = m => m.g === '9' ? '9' : '8'; // games saved without a type are 8
 const GAME_LABEL = {'9':'9 Ball', '8':'8 Ball'};
 let boardGame = '8'; // always opens on 8 Ball
 function statsFor(id, from, mode='s', game=boardGame){
-  const ms = sortedMatches().filter(m => gameOf(m) === game && isD(m) === (mode==='d') && inMatch(m, id) && (!from || m.date >= from));
+  const ms = sortedMatches().filter(m => gameOf(m) === game && isD(m) === (mode==='d') && inMatch(m, id) && (!from || matchDate(m) >= from));
   const wins = ms.filter(m => wonBy(m, id)).length, losses = ms.length - wins;
   // current streak
   let streak = 0, type = '';
@@ -328,7 +335,7 @@ function render(){ renderBoard(); renderPick(); renderRecent(); renderPlayers();
 let period = 'week'; // always opens on this week
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 function periodStart(p){
-  const d = new Date();
+  const d = leagueNow();
   if (p==='day') return ymd(d);
   if (p==='week'){ const x = new Date(d); x.setDate(d.getDate() - ((d.getDay()+6)%7)); return ymd(x); } // Monday
   if (p==='month') return ymd(new Date(d.getFullYear(), d.getMonth(), 1));
@@ -347,7 +354,7 @@ document.querySelectorAll('#modeBtns button').forEach(b => b.onclick = () => {
 });
 function renderTeams(from){
   const t = {};
-  db.matches.filter(m => isD(m) && gameOf(m)===boardGame && (!from || m.date >= from)).forEach(m => {
+  db.matches.filter(m => isD(m) && gameOf(m)===boardGame && (!from || matchDate(m) >= from)).forEach(m => {
     [[winIds(m), 1], [loseIds(m), 0]].forEach(([ids, w]) => {
       const k = [...ids].sort().join('|'); t[k] = t[k] || {ids:[...ids].sort(), w:0, l:0}; w ? t[k].w++ : t[k].l++;
     });
@@ -365,7 +372,7 @@ function renderPrize(){
   const from = periodStart('month');
   const q = db.players.map(p => ({p, ...statsFor(p.id, from, 's', '8')})).filter(r => r.games >= PRIZE_MIN_GAMES)
     .sort((a,b) => b.ratio-a.ratio || b.wins-a.wins || a.losses-b.losses);
-  const now = new Date(), end = new Date(now.getFullYear(), now.getMonth()+1, 0);
+  const now = leagueNow(), end = new Date(now.getFullYear(), now.getMonth()+1, 0);
   const left = end.getDate() - now.getDate();
   const month = now.toLocaleDateString(undefined, {month:'long'});
   const lead = q.length ? `Leader: <b>${esc(q[0].p.name)}</b> (${pct(q[0].wins,q[0].games)})` : `No qualifier yet`;
@@ -381,7 +388,7 @@ function monthWinner(ym, game){
   const [y, mo] = ym.split('-').map(Number);
   const to = ymd(new Date(y, mo, 0)); // last day of month
   const rows = db.players.map(p => {
-    const ms = db.matches.filter(m => gameOf(m)===game && !isD(m) && inMatch(m, p.id) && m.date >= from && m.date <= to);
+    const ms = db.matches.filter(m => gameOf(m)===game && !isD(m) && inMatch(m, p.id) && matchDate(m) >= from && matchDate(m) <= to);
     const wins = ms.filter(m => wonBy(m, p.id)).length;
     return {p, games: ms.length, wins, losses: ms.length - wins, ratio: ms.length ? wins/ms.length : 0};
   }).filter(r => r.games >= PRIZE_MIN_GAMES)
@@ -390,7 +397,7 @@ function monthWinner(ym, game){
 }
 function monthList(){
   if (!db.matches.length) return [];
-  const first = db.matches.reduce((a,m) => m.date < a ? m.date : a, db.matches[0].date).slice(0,7);
+  const first = db.matches.reduce((a,m) => matchDate(m) < a ? matchDate(m) : a, matchDate(db.matches[0])).slice(0,7);
   const cur = today().slice(0,7), out = [];
   let [y, mo] = first.split('-').map(Number);
   while (`${y}-${String(mo).padStart(2,'0')}` <= cur){ out.push(`${y}-${String(mo).padStart(2,'0')}`); mo++; if (mo>12){ mo=1; y++; } }
@@ -496,10 +503,10 @@ function matchRow(m, perspective){
     const won = wonBy(m, perspective);
     const mine = won ? winIds(m) : loseIds(m), opp = won ? loseIds(m) : winIds(m);
     const partner = mine.filter(x => x!==perspective);
-    return `<div class="list-item"><div><span class="badge ${won?'w':'l'}">${won?'WIN':'LOSS'}</span> ${isD(m) ? `with ${team(partner)} ` : ''}vs ${team(opp)}<div class="muted">${GAME_LABEL[gameOf(m)]}${isD(m)?' Doubles':''} · ${fmtDate(m.date)}</div></div>${del}</div>`;
+    return `<div class="list-item"><div><span class="badge ${won?'w':'l'}">${won?'WIN':'LOSS'}</span> ${isD(m) ? `with ${team(partner)} ` : ''}vs ${team(opp)}<div class="muted">${GAME_LABEL[gameOf(m)]}${isD(m)?' Doubles':''} · ${fmtDate(matchDate(m))}</div></div>${del}</div>`;
   }
-  if (isD(m)) return `<div class="list-item"><div>${team(winIds(m))} <span class="badge w">beat</span> ${team(loseIds(m))}<div class="muted">${GAME_LABEL[gameOf(m)]} Doubles · ${fmtDate(m.date)}</div></div>${del}</div>`;
-  return `<div class="list-item"><div><span class="pname" onclick="showProfile('${m.w}')">${esc(pName(m.w))}</span> <span class="badge w">beat</span> <span class="pname" onclick="showProfile('${m.l}')">${esc(pName(m.l))}</span><div class="muted">${GAME_LABEL[gameOf(m)]} · ${fmtDate(m.date)}</div></div>${del}</div>`;
+  if (isD(m)) return `<div class="list-item"><div>${team(winIds(m))} <span class="badge w">beat</span> ${team(loseIds(m))}<div class="muted">${GAME_LABEL[gameOf(m)]} Doubles · ${fmtDate(matchDate(m))}</div></div>${del}</div>`;
+  return `<div class="list-item"><div><span class="pname" onclick="showProfile('${m.w}')">${esc(pName(m.w))}</span> <span class="badge w">beat</span> <span class="pname" onclick="showProfile('${m.l}')">${esc(pName(m.l))}</span><div class="muted">${GAME_LABEL[gameOf(m)]} · ${fmtDate(matchDate(m))}</div></div>${del}</div>`;
 }
 
 function renderRecent(){
