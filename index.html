@@ -574,17 +574,10 @@ function renderPick(){
   document.querySelectorAll('.dOnly').forEach(el => el.style.display = recMode==='d' ? 'block' : 'none');
   $('#labA').textContent = recMode==='d' ? 'Team A' : 'Player 1';
   $('#labB').textContent = recMode==='d' ? 'Team B' : 'Player 2';
-  // Recent players (last 7 days, most recent first) at the top of each dropdown
-  const since = ymdOf(new Date(leagueNow().getTime() - 6*864e5)), lastSeen = {};
-  sortedMatches().forEach(m => { if (matchDate(m) >= since) [...winIds(m), ...loseIds(m)].forEach(id => lastSeen[id] = m.ts || 0); });
-  const recent = players.filter(p => lastSeen[p.id] !== undefined).sort((a,b) => lastSeen[b.id]-lastSeen[a.id]);
-  const others = players.filter(p => lastSeen[p.id] === undefined);
   ['p1','p2','p3','p4'].forEach(k => {
     const taken = Object.entries(sel).filter(([kk,v]) => kk!==k && v).map(([,v]) => v);
-    const opt = p => `<option value="${p.id}" ${p.id===sel[k]?'selected':''} ${taken.includes(p.id)?'disabled':''}>${esc(p.name)}</option>`;
-    $('#'+k).innerHTML = `<option value="">Select player…</option>` + (recent.length
-      ? `<optgroup label="Played recently">${recent.map(opt).join('')}</optgroup>` + (others.length ? `<optgroup label="Everyone else">${others.map(opt).join('')}</optgroup>` : '')
-      : players.map(opt).join(''));
+    $('#'+k).innerHTML = `<option value="">Select player…</option>` + players.map(p =>
+      `<option value="${p.id}" ${p.id===sel[k]?'selected':''} ${taken.includes(p.id)?'disabled':''}>${esc(p.name)}</option>`).join('');
   });
   const need = recMode==='d' ? 4 : 2;
   $('#pickHint').textContent = players.length < need ? `At least ${need} players need to register first.` : '';
