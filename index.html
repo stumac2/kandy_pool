@@ -130,6 +130,11 @@
   .win-game{font-size:14px;line-height:1.5}
   .win-game .tag{display:inline-block;min-width:44px;font-size:11px;font-weight:700;color:var(--muted)}
   .live-tag{font-size:10px;font-weight:700;background:var(--gold);color:var(--ink);border-radius:10px;padding:1px 6px;margin-left:4px;vertical-align:middle}
+  .chart-title{font-family:Oswald;text-transform:uppercase;letter-spacing:.05em;font-size:12px;color:var(--muted)}
+  .chart-tip{position:absolute;pointer-events:none;background:var(--ink);color:#fff;font-size:12px;line-height:1.4;padding:6px 9px;border-radius:8px;white-space:nowrap;opacity:0;transition:opacity .12s;z-index:5}
+  .chart-tip b{color:var(--gold)}
+  #formCard svg{display:block;width:100%;overflow:visible;touch-action:pan-y}
+  #formTable table td,#formTable table th{padding:6px 4px}
   .hint{font-size:13px;color:var(--muted);margin-top:4px}
 </style>
 </head>
@@ -573,6 +578,15 @@ function showProfile(id, keepScroll){
       </div>
       <div class="row muted"><div>Current streak: <b>${d.streak}</b></div><div>Best partner: <b>${prtRows.length ? esc(pName(prtRows[0][0])) : '–'}</b></div></div>
     </div>` : ''}
+    <h2>Form Over Time</h2>
+    <div class="card" id="formCard" style="position:relative">
+      <div class="seg" id="formBtns">${[['day','Daily'],['week','Weekly'],['month','Monthly'],['year','Yearly']].map(([k,l]) => `<button data-f="${k}" class="${k===formPeriod?'on':''}" onclick="formPeriod='${k}';renderForm('${id}')">${l}</button>`).join('')}</div>
+      <div class="muted" style="font-size:12px;margin:-4px 0 6px">${GAME_LABEL[boardGame]} Singles · tap a column for details</div>
+      <div class="chart-title">Win %</div><div id="formRatio"></div>
+      <div class="chart-title" style="margin-top:6px">Wins</div><div id="formWins"></div>
+      <div class="chart-tip" id="formTip"></div>
+      <details style="margin-top:8px"><summary class="muted" style="font-size:12px;cursor:pointer">Show as table</summary><div id="formTable"></div></details>
+    </div>
     <h2>Head to Head (${GAME_LABEL[boardGame]} Singles)</h2>
     <div class="card">${h2hRows.length ? `<table class="h2h"><thead><tr><th>Opponent</th><th></th><th>W</th><th>L</th><th>Win %</th></tr></thead><tbody>${
       h2hRows.map(([o,r]) => `<tr><td colspan="2" style="text-align:left;font-weight:600">${esc(pName(o))}</td><td>${r.w}</td><td>${r.l}</td><td class="pct">${pct(r.w,r.w+r.l)}</td></tr>`).join('')
@@ -590,9 +604,117 @@ function showProfile(id, keepScroll){
     </div>`;
   document.querySelectorAll('.screen').forEach(sc => sc.classList.toggle('active', sc.id==='profile'));
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  renderForm(id);
   if (!keepScroll) window.scrollTo(0,0);
 }
 function refresh(){ $('#profile.active') && curProfile ? showProfile(curProfile, true) : render(); }
+
+/* ---------- Form chart (player profile) ---------- */
+let formPeriod = 'week';
+const FORM_N = {day:14, week:12, month:12};
+function bucketKey(dateStr, per){
+  const [y, mo, d] = dateStr.split('-').map(Number);
+  if (per==='day') return dateStr;
+  if (per==='week'){ const x = new Date(y, mo-1, d); x.setDate(d - ((x.getDay()+6)%7)); return ymdOf(x); }
+  if (per==='month') return dateStr.slice(0,7);
+  return String(y);
+}
+function bucketList(per, firstKey){
+  const now = leagueNow(), out = [];
+  if (per==='year'){ for (let y = Number(firstKey || now.getFullYear()); y <= now.getFullYear(); y++) out.push(String(y)); return out; }
+  for (let i = FORM_N[per]-1; i >= 0; i--){
+    let d;
+    if (per==='day') d = new Date(now.getFullYear(), now.getMonth(), now.getDate()-i);
+    else if (per==='week'){ d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay()+6)%7) - 7*i); }
+    else d = new Date(now.getFullYear(), now.getMonth()-i, 1);
+    out.push(bucketKey(ymdOf(d), per));
+  }
+  return out;
+}
+function bucketLabel(k, per, long){
+  if (per==='year') return k;
+  if (per==='month'){ const [y,m] = k.split('-').map(Number); return new Date(y, m-1, 1).toLocaleDateString(undefined, long ? {month:'long', year:'numeric'} : {month:'short'}); }
+  const [y,m,d] = k.split('-').map(Number); const dt = new Date(y, m-1, d);
+  if (per==='week') return (long ? 'Week of ' : '') + dt.toLocaleDateString(undefined, {day:'numeric', month:'short'});
+  return dt.toLocaleDateString(undefined, long ? {weekday:'short', day:'numeric', month:'short'} : {day:'numeric', month:'short'});
+}
+function renderForm(id){
+  const card = $('#formCard'); if (!card) return;
+  document.querySelectorAll('#formBtns button').forEach(b => b.classList.toggle('on', b.dataset.f===formPeriod));
+  const per = formPeriod;
+  const ms = sortedMatches().filter(m => gameOf(m)===boardGame && !isD(m) && inMatch(m, id));
+  const agg = {};
+  ms.forEach(m => { const k = bucketKey(matchDate(m), per); agg[k] = agg[k] || {w:0,l:0}; wonBy(m,id) ? agg[k].w++ : agg[k].l++; });
+  const firstKey = ms.length ? bucketKey(matchDate(ms[0]), per) : null;
+  let keys = bucketList(per, firstKey);
+  if (firstKey && per!=='year'){ const i = keys.findIndex(k => k >= firstKey); keys = i > 0 ? keys.slice(i) : keys; }
+  const data = keys.map(k => { const a = agg[k] || {w:0,l:0}, g = a.w + a.l; return {k, w:a.w, l:a.l, g, r: g ? a.w/g : null}; });
+  const tip = $('#formTip');
+  tip.style.opacity = 0;
+  if (!ms.length){ $('#formRatio').innerHTML = `<div class="empty">No ${GAME_LABEL[boardGame]} singles games yet.</div>`; $('#formWins').innerHTML = ''; $('#formTable').innerHTML=''; return; }
+
+  const W = Math.max(260, $('#formRatio').clientWidth || 320), padL = 34, padR = 10;
+  const n = data.length, band = (W - padL - padR) / n, cx = i => padL + band*i + band/2;
+  const INK = '#9c7a12', GRID = '#ece6d6', TXT = '#7a7262';
+  const lbl = (x, y, t, a='middle', extra='') => `<text x="${x}" y="${y}" font-size="10" fill="${TXT}" text-anchor="${a}" font-family="Inter,sans-serif" ${extra}>${t}</text>`;
+
+  // Win % line chart (0-100)
+  const H1 = 120, t1 = 10, b1 = H1 - 8, y1 = r => b1 - r*(b1 - t1);
+  let r = `<svg viewBox="0 0 ${W} ${H1}" height="${H1}" role="img" aria-label="Win percentage by period">`;
+  [0, .5, 1].forEach(v => { r += `<line x1="${padL}" x2="${W-padR}" y1="${y1(v)}" y2="${y1(v)}" stroke="${GRID}" stroke-width="1"/>` + lbl(padL-6, y1(v)+3, (v*100)+'%', 'end'); });
+  r += `<g class="hl"></g>`;
+  let seg = [], paths = [];
+  data.forEach((d,i) => { if (d.r===null){ if (seg.length) paths.push(seg); seg = []; } else seg.push([cx(i), y1(d.r)]); });
+  if (seg.length) paths.push(seg);
+  paths.forEach(p => { r += `<polyline points="${p.map(q=>q.join(',')).join(' ')}" fill="none" stroke="${INK}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`; });
+  data.forEach((d,i) => { if (d.r!==null) r += `<circle cx="${cx(i)}" cy="${y1(d.r)}" r="4" fill="${INK}" stroke="#fff" stroke-width="2"/>`; });
+  const lastI = data.map(d => d.r!==null).lastIndexOf(true);
+  if (lastI >= 0) r += `<text x="${Math.min(cx(lastI), W-padR-2)}" y="${y1(data[lastI].r) - 9}" font-size="11" font-weight="700" fill="#14110c" text-anchor="${cx(lastI) > W-40 ? 'end' : 'middle'}" font-family="Inter,sans-serif">${Math.round(data[lastI].r*100)}%</text>`;
+  r += `</svg>`;
+
+  // Wins column chart
+  const H2 = 110, t2 = 14, b2 = H2 - 20, maxW = Math.max(1, ...data.map(d => d.w));
+  const y2 = v => b2 - v/maxW*(b2 - t2), bw = Math.min(24, band*0.62);
+  let w = `<svg viewBox="0 0 ${W} ${H2}" height="${H2}" role="img" aria-label="Wins by period">`;
+  [0, maxW].forEach(v => { w += `<line x1="${padL}" x2="${W-padR}" y1="${y2(v)}" y2="${y2(v)}" stroke="${GRID}" stroke-width="1"/>` + lbl(padL-6, y2(v)+3, v, 'end'); });
+  w += `<g class="hl"></g>`;
+  data.forEach((d,i) => {
+    if (!d.w) return;
+    const x = cx(i) - bw/2, y = y2(d.w), h = b2 - y, rr = Math.min(4, h, bw/2);
+    w += `<path d="M${x},${b2} V${y+rr} Q${x},${y} ${x+rr},${y} H${x+bw-rr} Q${x+bw},${y} ${x+bw},${y+rr} V${b2} Z" fill="${INK}"/>`;
+  });
+  const maxI = data.findIndex(d => d.w===maxW && d.w>0);
+  if (maxI >= 0) w += `<text x="${cx(maxI)}" y="${y2(maxW)-4}" font-size="11" font-weight="700" fill="#14110c" text-anchor="middle" font-family="Inter,sans-serif">${maxW}</text>`;
+  const step = Math.ceil(n / 6);
+  data.forEach((d,i) => { if ((n-1-i) % step === 0) w += lbl(cx(i), H2-5, bucketLabel(d.k, per)); });
+  w += `</svg>`;
+
+  $('#formRatio').innerHTML = r; $('#formWins').innerHTML = w;
+
+  // Hover / tap layer across both charts
+  const svgs = card.querySelectorAll('#formRatio svg, #formWins svg');
+  const show = (i, ev) => {
+    svgs.forEach((sv, si) => { const H = si===0 ? H1 : H2; sv.querySelector('.hl').innerHTML = `<rect x="${padL + band*i}" y="0" width="${band}" height="${si===0 ? H : b2}" fill="#14110c" opacity=".05"/>`; });
+    const d = data[i];
+    tip.innerHTML = `<b>${bucketLabel(d.k, per, true)}</b><br>${d.g ? `${d.w}W – ${d.l}L · ${Math.round(d.r*100)}% win` : 'No games'}`;
+    tip.style.opacity = 1;
+    const cr = card.getBoundingClientRect(), sr = svgs[0].getBoundingClientRect();
+    const px = sr.left - cr.left + cx(i) * (sr.width / W);
+    tip.style.left = Math.max(4, Math.min(px - tip.offsetWidth/2, cr.width - tip.offsetWidth - 4)) + 'px';
+    tip.style.top = (sr.top - cr.top + 4) + 'px';
+  };
+  const hide = () => { tip.style.opacity = 0; svgs.forEach(sv => sv.querySelector('.hl').innerHTML = ''); };
+  svgs.forEach(sv => {
+    const at = ev => { const b = sv.getBoundingClientRect(); const x = (ev.clientX - b.left) * (W / b.width); const i = Math.floor((x - padL) / band); if (i >= 0 && i < n) show(i, ev); else hide(); };
+    sv.addEventListener('pointermove', at); sv.addEventListener('pointerdown', at); sv.addEventListener('pointerleave', e => { if (e.pointerType==='mouse') hide(); });
+  });
+  card.onclick = e => { if (!e.target.closest('svg') && !e.target.closest('button') && !e.target.closest('summary')) hide(); };
+
+  // Table view
+  $('#formTable').innerHTML = `<table class="h2h"><thead><tr><th>Period</th><th></th><th>W</th><th>L</th><th>Win %</th></tr></thead><tbody>${
+    [...data].reverse().map(d => `<tr><td colspan="2" style="text-align:left">${bucketLabel(d.k, per, true)}</td><td>${d.w}</td><td>${d.l}</td><td class="pct">${d.g ? Math.round(d.r*100)+'%' : '–'}</td></tr>`).join('')
+  }</tbody></table>`;
+}
 
 /* ---------- Actions ---------- */
 const slug = n => n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || uid();
