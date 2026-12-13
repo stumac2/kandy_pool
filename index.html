@@ -110,12 +110,18 @@
   .seg{display:flex;background:#fff;border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:12px;gap:2px}
   .seg button{flex:1;border:0;background:none;border-radius:9px;padding:9px 2px;font-family:Oswald;letter-spacing:.03em;text-transform:uppercase;font-size:13px;color:var(--muted);cursor:pointer}
   .seg button.on{background:var(--ink);color:var(--gold)}
-  .seg.game{background:#fff;border:2px solid var(--gold);padding:4px}
-  .seg.game button{font-size:17px;color:var(--ink);padding:10px 2px}
+  .seg.game{background:#fff;border:1px solid var(--gold);padding:3px}
+  .seg.game button{font-size:13px;color:var(--ink);padding:6px 2px}
   .seg.game button.on{background:var(--gold);color:var(--ink)}
-  .seg.mode{background:var(--ink);border-color:var(--ink)}
-  .seg.mode button{color:#a89f88;font-size:15px}
+  .seg.mode{background:var(--ink);border-color:var(--ink);padding:3px}
+  .seg.mode button{color:#a89f88;font-size:13px;padding:6px 2px}
   .seg.mode button.on{background:var(--gold);color:var(--ink)}
+  .seg-row{display:flex;gap:8px}
+  .seg-row .seg{flex:1;margin-bottom:10px}
+  th.sortable{cursor:pointer;user-select:none;white-space:nowrap}
+  th.sortable.on{color:var(--ink)}
+  .info{background:none;border:0;color:var(--gold-d);font-weight:600;font-size:12px;cursor:pointer;text-decoration:underline;padding:0}
+  .sheet p{font-size:14px;line-height:1.55;margin-bottom:10px}
   #winnerBtns .chip{font-size:14px}
   .prize{background:var(--ink);color:#fff;border-radius:12px;padding:8px 12px;margin-bottom:12px;border:1px solid var(--gold);display:flex;align-items:center;gap:10px}
   .bucket{width:30px;height:30px;flex:0 0 30px}
@@ -169,8 +175,10 @@
       <img id="tigerLogo" src="tiger-logo.png" alt="Tiger Beer" onload="document.querySelector('#prizeCard .bucket').style.display='none'" onerror="this.remove()">
     </div>
     <h2 id="boardTitle">Leaderboard</h2>
-    <div class="seg game" id="gameBtns"><button data-g="8">8 Ball</button><button data-g="9">9 Ball</button></div>
-    <div class="seg mode" id="modeBtns"><button data-m="s">Singles</button><button data-m="d">Doubles</button></div>
+    <div class="seg-row">
+      <div class="seg game" id="gameBtns"><button data-g="8">8 Ball</button><button data-g="9">9 Ball</button></div>
+      <div class="seg mode" id="modeBtns"><button data-m="s">Singles</button><button data-m="d">Doubles</button></div>
+    </div>
     <div class="seg" id="periodBtns">
       <button data-p="day">Today</button><button data-p="week">Week</button><button data-p="month">Month</button><button data-p="year">Year</button><button data-p="all">All Time</button>
     </div>
@@ -484,14 +492,15 @@ function renderBoard(){
   let rows = db.players.map(p => ({p, ...statsFor(p.id, from, boardMode)}));
   rows = rows.filter(r => r.games > 0);
   const minApplies = ['month','year','all'].includes(period);
-  const sortFn = (a,b) => b.ratio-a.ratio || b.wins-a.wins || a.losses-b.losses || a.p.name.localeCompare(b.p.name);
+  const pctSort = (a,b) => b.ratio-a.ratio || b.wins-a.wins || a.losses-b.losses || a.p.name.localeCompare(b.p.name);
+  const sortFn = (boardSort==='elo' && boardMode==='s') ? (a,b) => (eloOf(b.p.id) ?? 0) - (eloOf(a.p.id) ?? 0) || pctSort(a,b) : pctSort;
   const qual = (minApplies ? rows.filter(r => r.games >= BOARD_MIN_GAMES) : rows).sort(sortFn);
-  const prov = minApplies ? rows.filter(r => r.games < BOARD_MIN_GAMES).sort((a,b) => b.games-a.games || sortFn(a,b)) : [];
+  const prov = minApplies ? rows.filter(r => r.games < BOARD_MIN_GAMES).sort((a,b) => boardSort==='elo' && boardMode==='s' ? sortFn(a,b) : b.games-a.games || sortFn(a,b)) : [];
   const kind = `${GAME_LABEL[boardGame]} ${boardMode==='d'?'doubles':'singles'}`;
   const showElo = boardMode === 's';
   $('#boardNote').innerHTML = (minApplies
     ? `<b>Month, Year and All Time rankings need ${BOARD_MIN_GAMES}+ games.</b> Players with fewer are listed below the line as provisional.<br>`
-    : `Today and Week rank everyone who played.<br>`) + `Ranked by win %, then wins.${showElo ? ' Elo = skill rating (starts at 1000).' : ''} 🔥 = win streak.`;
+    : `Today and Week rank everyone who played.<br>`) + `${boardSort==='elo' && showElo ? 'Sorted by Elo rating.' : 'Ranked by win %, then wins.'} Tap <b>Win %</b> or <b>Elo</b> to sort. 🔥 = win streak.${showElo ? ' <button class="info" onclick="showEloInfo()">What is Elo?</button>' : ''}`;
   if (!db.players.length){ $('#boardCard').innerHTML = `<div class="empty">No players yet.<br><button class="btn small" style="margin-top:12px" onclick="go('players')">Register players</button></div>`; return; }
   if (!qual.length && !prov.length){ $('#boardCard').innerHTML = `<div class="empty">No ${kind} games played ${PERIOD_LABEL[period]} yet.</div>`; return; }
   const fire = r => { const st = statsFor(r.p.id, null, boardMode); return st.streak[0]==='W' && Number(st.streak.slice(1)) >= 3 ? ` <span class="fire">🔥${st.streak.slice(1)}</span>` : ''; };
@@ -499,10 +508,21 @@ function renderBoard(){
       <td onclick="showProfile('${r.p.id}')">${esc(r.p.name)}${r.p.id===me?' <span class="muted">(you)</span>':''}${fire(r)}${provisional ? `<div class="togo">${BOARD_MIN_GAMES - r.games} game${BOARD_MIN_GAMES - r.games===1?'':'s'} to go</div>` : ''}</td>
       <td>${r.games}</td><td>${r.wins}</td><td>${r.losses}</td><td class="pct">${pct(r.wins,r.games)}</td>${showElo ? `<td class="elo">${eloOf(r.p.id) ?? '–'}</td>` : ''}</tr>`;
   const cols = showElo ? 7 : 6;
-  $('#boardCard').innerHTML = `<table><thead><tr><th>#</th><th>Player</th><th>P</th><th>W</th><th>L</th><th>Win %</th>${showElo ? '<th>Elo</th>' : ''}</tr></thead><tbody>${
+  $('#boardCard').innerHTML = `<table><thead><tr><th>#</th><th>Player</th><th>P</th><th>W</th><th>L</th><th class="sortable ${boardSort==='pct'||!showElo?'on':''}" onclick="setSort('pct')">Win %${boardSort==='pct'&&showElo?' ▼':''}</th>${showElo ? `<th class="sortable ${boardSort==='elo'?'on':''}" onclick="setSort('elo')">Elo${boardSort==='elo'?' ▼':''}</th>` : ''}</tr></thead><tbody>${
     (qual.length ? qual.map((r,i) => row(r,i,false)).join('') : `<tr><td colspan="${cols}" class="muted" style="text-align:center;cursor:default">No one has ${BOARD_MIN_GAMES} ${kind} games ${PERIOD_LABEL[period] || 'in total'} yet.</td></tr>`)
     + (prov.length ? `<tr class="sep"><td colspan="${cols}">Provisional · under ${BOARD_MIN_GAMES} games</td></tr>` + prov.map(r => row(r,0,true)).join('') : '')
   }</tbody></table>`;
+}
+let boardSort = 'pct'; // 'pct' (win %) or 'elo'
+function setSort(k){ boardSort = k; renderBoard(); }
+function showEloInfo(){
+  $('#editSheet').innerHTML = `<h3>How the Elo rating works</h3>
+    <p><b>Everyone starts at 1000.</b> After every singles game, the winner gains points and the loser loses the same amount.</p>
+    <p><b>How many points depends on who you play.</b> Beat someone rated higher than you and you gain a lot (up to 32). Beat someone much lower and you gain only a few. Losing to a stronger player costs little; losing to a weaker one costs more.</p>
+    <p><b>Why it's useful:</b> win % treats every win the same. Elo rewards beating good players, so it's a fairer guide to who's actually strongest, even if people have played different numbers of games.</p>
+    <p class="muted" style="font-size:13px">8 Ball and 9 Ball have separate ratings. Doubles don't count. Roughly: 1100+ is very strong, around 1000 is average, under 900 is still learning. The monthly prize is still decided by win %.</p>
+    <button class="btn" onclick="$('#editModal').classList.remove('show')">Got it</button>`;
+  $('#editModal').classList.add('show');
 }
 function renderTonight(){
   const t = today(), ms = sortedMatches().filter(m => matchDate(m) === t).reverse();
@@ -624,7 +644,7 @@ function showProfile(id, keepScroll){
         <div class="stat"><span class="num" style="color:var(--gold-d)">${pct(s.wins,s.games)}</span><span>Win %</span></div>
       </div>
       <div class="row muted"><div>Current streak: <b>${s.streak}</b></div><div>Best win streak: <b>${s.best}</b></div></div>
-      ${eloOf(id) !== null ? `<div class="muted" style="margin-top:6px">Elo rating: <b style="color:var(--ink)">${eloOf(id)}</b></div>` : ''}
+      ${eloOf(id) !== null ? `<div class="muted" style="margin-top:6px">Elo rating: <b style="color:var(--ink)">${eloOf(id)}</b> <button class="info" onclick="showEloInfo()">What is Elo?</button></div>` : ''}
       ${last10.length ? `<label>Last ${last10.length} games</label><div class="form-dots">${last10.map(r=>`<span class="dot ${r}">${r}</span>`).join('')}</div>` : ''}
       ${titlesFor(id) ? `<div style="margin-top:10px;font-weight:600">🏆 Monthly titles: ${titlesFor(id)}</div>` : ''}
       <div class="muted" style="margin-top:10px">Registered ${fmtDate(p.joined)}</div>
