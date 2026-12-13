@@ -994,6 +994,37 @@ function bracket(cup){
 const cupWins = id => cups.filter(c => c.status === 'done' && c.champion === id).length;
 const cupName = id => (db.players.find(p => p.id===id) || {name: '?'}).name;
 
+// ---- instant Cup alerts: the admin's phone asks GitHub to run the notification job right away ----
+const GH_DISPATCH = 'https://api.github.com/repos/stumac2/kandy_pool/actions/workflows/notify.yml';
+const ghToken = () => { try { return localStorage.getItem('kandyPool.ghToken') || ''; } catch(e){ return ''; } };
+let _dispatchTimer = null;
+function triggerInstantAlerts(){
+  const t = ghToken(); if (!t || !SHARED) return;
+  clearTimeout(_dispatchTimer);
+  _dispatchTimer = setTimeout(async () => {
+    try {
+      const r = await fetch(GH_DISPATCH + '/dispatches', {method: 'POST', headers: {Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json'}, body: JSON.stringify({ref: 'main'})});
+      if (r.status !== 204) toast('Instant alert not sent – check the GitHub token in Data → Admin');
+    } catch(e){ toast('Instant alert not sent – no connection'); }
+  }, 1200);
+}
+const readyKeys = cup => cup ? bracket(cup).rounds.flat().filter(m => m.ready).map(m => m.key) : [];
+async function saveGhToken(){
+  const t = ($('#ghTok').value || '').trim();
+  if (!t) return toast('Paste the token first');
+  try {
+    const r = await fetch(GH_DISPATCH, {headers: {Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json'}});
+    if (r.status !== 200) return toast('GitHub didn\'t accept that token');
+    localStorage.setItem('kandyPool.ghToken', t); toast('Instant Cup alerts on'); renderAdmin();
+  } catch(e){ toast('Could not reach GitHub'); }
+}
+function removeGhToken(){ try { localStorage.removeItem('kandyPool.ghToken'); } catch(e){} toast('Instant alerts off'); renderAdmin(); }
+async function testGhToken(){
+  const t = ghToken(); if (!t) return;
+  const r = await fetch(GH_DISPATCH + '/dispatches', {method: 'POST', headers: {Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json'}, body: JSON.stringify({ref: 'main'})}).catch(() => null);
+  toast(r && r.status === 204 ? 'Test sent – the notification job is starting' : 'Test failed – check the token');
+}
+
 async function saveCup(cup){
   const {id, ...data} = cup;
   if (SHARED){ await fs.setDoc(fs.doc(fsdb, 'cups', id), data); }
@@ -1088,11 +1119,12 @@ async function cupFrame(cupId, key, side, delta){
   const B = bracket(upd);
   upd.status = B.champion ? 'done' : 'live';
   if (B.champion){ upd.champion = B.champion; upd.runnerUp = B.runnerUp; } else { delete upd.champion; delete upd.runnerUp; }
+  const before = readyKeys(cup);
   const i = cups.findIndex(c => c.id===cupId); cups[i] = upd;   // optimistic
   openCupMatch(cupId, key); renderCup();
   const [r, mi] = key.split('-').map(Number), m = B.rounds[r][mi];
   if (delta > 0 && m.winner !== undefined) toast(B.champion ? `🏆 ${cupName(B.champion)} wins the ${cup.name}!` : `${cupName(m.winner)} goes through`);
-  try { await saveCup(upd); } catch(e){ fail(e); }
+  try { await saveCup(upd); if (readyKeys(upd).some(k => !before.includes(k))) triggerInstantAlerts(); } catch(e){ fail(e); }
 }
 
 // ---- races per round (admin) ----
@@ -1179,6 +1211,7 @@ async function createCup(){
     await saveCup(cup);
     if (SHARED && !cups.some(c => c.id===id)) cups.push(cup);
     cupSetup = null; cupSel = id; cupRound = 0; toast('Bracket drawn – good luck!'); renderCup();
+    triggerInstantAlerts();
   } catch(e){ fail(e); }
 }
 
@@ -1269,6 +1302,11 @@ function renderAdmin(){
   c.innerHTML = isAdmin
     ? `<p><b class="live">● Admin mode on</b> <span class="muted">for this device</span></p>
        <p class="muted" style="margin-top:6px">You can edit any name or game, merge or remove players, and clear results.</p>
+       <label style="margin-top:16px">Instant Kandy Cup alerts</label>
+       ${ghToken() ? `<p style="font-size:13px"><b class="live">● On</b> <span class="muted">for this phone: players are notified within about 30–60 seconds of their Cup match becoming ready.</span></p>
+         <div class="row"><button class="btn ghost small" onclick="testGhToken()">Send test</button><button class="btn ghost small" style="color:var(--loss)" onclick="removeGhToken()">Remove token</button></div>`
+       : `<p class="muted" style="font-size:12px">Score Cups on this phone? Paste your GitHub token here so match-ready alerts go out straight away (otherwise up to 10 minutes).</p>
+         <input id="ghTok" type="password" placeholder="github_pat_…" autocomplete="off" style="margin-top:6px"><button class="btn ghost" onclick="saveGhToken()">Save Token</button>`}
        ${adminPlayerTools()}
        <button class="btn ghost" style="color:var(--loss);margin-top:18px" onclick="clearResults()">Clear All Results</button>
        <button class="btn ghost" onclick="adminLock()">Turn Off Admin Mode</button>`
