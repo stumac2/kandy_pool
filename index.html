@@ -42,16 +42,16 @@
   button{touch-action:manipulation}
   body{font-family:Inter,system-ui,sans-serif;background:var(--cream);color:var(--ink);min-height:100vh;padding-bottom:84px}
   h1,h2,h3,.tab,.btn,.num{font-family:Oswald,Impact,sans-serif;letter-spacing:.04em;text-transform:uppercase}
-  header{background:#fff;border-bottom:3px solid var(--gold);text-align:center;padding:calc(14px + env(safe-area-inset-top)) 12px 10px}
-  .install{position:fixed;top:calc(10px + env(safe-area-inset-top));right:10px;z-index:15;background:var(--ink);color:var(--gold);border:0;border-radius:20px;padding:8px 14px;font-family:Oswald;letter-spacing:.04em;text-transform:uppercase;font-size:13px;display:none;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+  header{background:#fff;border-bottom:3px solid var(--gold);display:flex;align-items:center;gap:10px;padding:calc(6px + env(safe-area-inset-top)) 12px 6px}
+  .install{margin-left:auto;flex:0 0 auto;white-space:nowrap;background:var(--ink);color:var(--gold);border:0;border-radius:20px;padding:8px 14px;font-family:Oswald;letter-spacing:.04em;text-transform:uppercase;font-size:13px;display:none;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.2)}
   .modal{position:fixed;inset:0;background:rgba(20,17,12,.6);display:none;align-items:flex-end;justify-content:center;z-index:30}
   .modal.show{display:flex}
   .sheet{background:#fff;width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom))}
   .sheet h3{font-size:18px;margin-bottom:10px}
   .sheet ol{padding-left:20px;line-height:1.9}
   .sheet img{width:56px;height:56px;border-radius:12px;float:right;border:1px solid var(--line)}
-  header img{width:110px;height:110px;object-fit:contain;display:block;margin:0 auto}
-  header h1{font-size:15px;color:var(--muted);font-weight:500;margin-top:2px}
+  header img{width:58px;height:58px;object-fit:contain;display:block;flex:0 0 58px}
+  header h1{font-size:20px;color:var(--ink);font-weight:700;line-height:1.1}
   main{max-width:640px;margin:0 auto;padding:16px}
   h2{font-size:20px;margin:6px 0 12px;display:flex;align-items:center;gap:8px}
   h2::before{content:"";width:6px;height:20px;background:var(--gold);border-radius:2px}
@@ -170,10 +170,9 @@
 <body>
 <header>
   <img src="logo.jpg" alt="Kandy Restobar">
-  <h1>Pool League</h1>
-  <div id="syncStatus" class="muted" style="font-size:12px;margin-top:2px"></div>
+  <div style="min-width:0"><h1>Pool League</h1><div id="syncStatus" class="muted" style="font-size:12px;margin-top:1px"></div></div>
+  <button class="install" id="installBtn">＋ Add App</button>
 </header>
-<button class="install" id="installBtn">＋ Add to Home Screen</button>
 
 <main>
   <!-- LEADERBOARD -->
