@@ -1,4 +1,4 @@
-const CACHE = 'kandy-pool-v28';
+const CACHE = 'kandy-pool-v29';
 const ASSETS = ['./', 'index.html', 'config.js', 'logo.jpg', 'icon-192.png', 'icon-512.png', 'manifest.json', 'qr-join.png', 'tiger-logo.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -25,4 +25,14 @@ self.addEventListener('notificationclick', e => {
     for (const c of list) if ('focus' in c) return c.focus();
     return self.clients.openWindow('./');
   }));
+});
+
+// Push notifications from the league (sent via Firebase Cloud Messaging)
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch(err){ d = {notification: {body: e.data && e.data.text()}}; }
+  const n = d.notification || {}, data = d.data || {};
+  const title = n.title || data.title || 'Kandy Pool League';
+  const body = n.body || data.body || '';
+  e.waitUntil(self.registration.showNotification(title, {body, icon: 'icon-192.png', badge: 'icon-192.png', tag: data.tag || 'kandy-pos', data: {url: data.url || './'}}));
 });

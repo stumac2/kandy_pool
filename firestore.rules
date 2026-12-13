@@ -29,6 +29,16 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Phone notification sign-ups: each phone stores its own token (only the server reads them)
+    match /pushTokens/{token} {
+      allow create, update: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.token == token
+        && request.resource.data.player is string;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow read: if false;
+    }
+
     function pl(id) { return /databases/$(database)/documents/players/$(id); }
     function validSingles(d) {
       return !('d' in d) && d.w is string && d.l is string && d.w != d.l

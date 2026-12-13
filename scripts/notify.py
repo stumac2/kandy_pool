@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Send phone notifications when players' positions change on this month's
+8 Ball Singles table (the prize table). Run every ~10 minutes by GitHub Actions.
+
+Needs the FIREBASE_SERVICE_ACCOUNT secret (service account JSON). Set DRY_RUN=1 to
+print what would be sent without credentials (reads public data, uses a local state file).
+"""
+import json, os, sys, urllib.request, urllib.error, datetime
+sys.path.insert(0, os.path.dirname(__file__))
+from backup import fetch as fetch_public, match_date, KL, DAY_START_HOUR, MIN_GAMES
+
+PROJECT = "kandy-pool"
+BASE = f"https://firestore.googleapis.com/v1/projects/{PROJECT}/databases/(default)/documents"
+APP_URL = "https://stumac2.github.io/kandy_pool/"
+DRY = os.environ.get("DRY_RUN") == "1"
+
+
+def auth_token():
+    from google.oauth2 import service_account
+    from google.auth.transport.requests import Request
+    info = json.loads(os.environ["FIREBASE_SERVICE_ACCOUNT"])
+    creds = service_account.Credentials.from_service_account_info(info, scopes=[
+        "https://www.googleapis.com/auth/datastore",
+        "https://www.googleapis.com/auth/firebase.messaging"])
+    creds.refresh(Request())
+    return creds.token
+
+
+def call(url, token, data=None, method=None):
+    req = urllib.request.Request(url, data=json.dumps(data).encode() if data is not None else None,
+                                 headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                                 method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+
+
+def fetch_auth(coll, token):
+    out, page = [], None
+    while True:
+        st, d = call(f"{BASE}/{coll}?pageSize=300" + (f"&pageToken={page}" if page else ""), token)
+        if st != 200:
+            raise SystemExit(f"read {coll} failed: {st} {d}")
+        for doc in d.get("documents", []):
+            rec = {k: list(v.values())[0] for k, v in doc.get("fields", {}).items()}
+            rec["id"] = doc["name"].rsplit("/", 1)[-1]
+            out.append(rec)
+        page = d.get("nextPageToken")
+        if not page:
+            return out
+
+
+def standings(players, matches, ym):
+    rows = []
+    for p in players:
+        ms = [m for m in matches if m.get("g") != "9" and not m.get("d")
+              and p["id"] in (m.get("w"), m.get("l")) and (match_date(m) or "").startswith(ym)]
+        if len(ms) < MIN_GAMES:
+            continue
+        w = sum(1 for m in ms if m.get("w") == p["id"])
+        rows.append((p, w, len(ms) - w, w / len(ms)))
+    rows.sort(key=lambda r: (-r[3], -r[1], r[2], (r[0].get("name") or "").lower()))
+    return [r[0]["id"] for r in rows]
+
+
+def ordinal(n):
+    return f"{n}{'th' if 11 <= n % 100 <= 13 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def message(pid, prev_order, order, names, month):
+    old = prev_order.index(pid) + 1 if pid in prev_order else None
+    new = order.index(pid) + 1 if pid in order else None
+    if not new or old == new:
+        return None
+    if not old:
+        return f"🎉 You've qualified! You're {ordinal(new)} of {len(order)} on the {month} table."
+    if new < old:
+        tail = " Top of the table: the Tiger bucket is yours if you hold on! 🍺" if new == 1 else ""
+        return f"📈 You're up to {ordinal(new)} on the {month} table (was {ordinal(old)}).{tail}"
+    passed = [names.get(i, "Someone") for i in order[:new - 1] if i not in prev_order[:old - 1]]
+    tail = f" {' & '.join(passed)} passed you." if passed else ""
+    return f"📉 You've dropped to {ordinal(new)} on the {month} table (was {ordinal(old)}).{tail}"
+
+
+def main():
+    now = datetime.datetime.now(KL) - datetime.timedelta(hours=DAY_START_HOUR)
+    ym, month = f"{now:%Y-%m}", f"{now:%B}"
+    token = None if DRY else auth_token()
+    players = fetch_public("players")
+    matches = fetch_public("matches")
+    names = {p["id"]: p.get("name", p["id"]) for p in players}
+    order = standings(players, matches, ym)
+
+    # previous state
+    if DRY:
+        try:
+            prev = json.load(open("/tmp/notify_state.json"))
+        except FileNotFoundError:
+            prev = {}
+    else:
+        st, d = call(f"{BASE}/meta/notifyState", token)
+        f = d.get("fields", {}) if st == 200 else {}
+        prev = {"ym": f.get("ym", {}).get("stringValue"),
+                "order": [v.get("stringValue") for v in f.get("order", {}).get("arrayValue", {}).get("values", [])]}
+
+    def save_state():
+        if DRY:
+            json.dump({"ym": ym, "order": order}, open("/tmp/notify_state.json", "w"))
+        else:
+            body = {"fields": {"ym": {"stringValue": ym},
+                               "order": {"arrayValue": {"values": [{"stringValue": i} for i in order]}},
+                               "updated": {"stringValue": datetime.datetime.now(KL).isoformat(timespec="seconds")}}}
+            st, d = call(f"{BASE}/meta/notifyState", token, body, "PATCH")
+            if st != 200:
+                raise SystemExit(f"save state failed: {st} {d}")
+
+    if prev.get("ym") != ym:
+        print(f"new month or first run: storing standings for {ym}: {order}")
+        return save_state()
+    if prev.get("order") == order:
+        print("no change"); return
+
+    msgs = {pid: message(pid, prev["order"], order, names, month) for pid in names}
+    msgs = {k: v for k, v in msgs.items() if v}
+    print("changes:", json.dumps(msgs, ensure_ascii=False, indent=1))
+    tokens = [] if DRY else fetch_auth("pushTokens", token)
+    sent = 0
+    for t in tokens:
+        body = msgs.get(t.get("player"))
+        if not body:
+            continue
+        payload = {"message": {"token": t["token"],
+                               "data": {"title": "Kandy Pool League", "body": body, "url": APP_URL, "tag": f"pos-{ym}"},
+                               "webpush": {"headers": {"Urgency": "high", "TTL": "21600"}}}}
+        st, d = call(f"https://fcm.googleapis.com/v1/projects/{PROJECT}/messages:send", token, payload, "POST")
+        if st == 200:
+            sent += 1
+        elif st in (404, 400) or "UNREGISTERED" in json.dumps(d):
+            print("removing dead token for", t.get("player"), st)
+            call(f"{BASE}/pushTokens/{urllib.parse.quote(t['id'], safe='')}", token, None, "DELETE")
+        else:
+            print("send failed", st, d)
+    print(f"sent {sent} notification(s)")
+    save_state()
+
+
+if __name__ == "__main__":
+    import urllib.parse
+    main()

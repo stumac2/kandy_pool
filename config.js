@@ -7,3 +7,5 @@ window.FIREBASE_CONFIG = {
   messagingSenderId: "668247935624",
   appId: "1:668247935624:web:064a9d8b5a41bee003ed3d"
 };
+// Public "Web Push certificate" key from Firebase → Project settings → Cloud Messaging (safe to be public)
+window.FIREBASE_VAPID_KEY = '';

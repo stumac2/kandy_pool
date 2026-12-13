@@ -312,7 +312,7 @@ function loadLocal(){
   return d;
 }
 function save(){ if (SHARED) return; try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(e){ toast('Could not save on this device'); } }
-function setMe(id){ me = id; try { id ? localStorage.setItem(ME_KEY, id) : localStorage.removeItem(ME_KEY); } catch(e){} }
+function setMe(id){ me = id; try { id ? localStorage.setItem(ME_KEY, id) : localStorage.removeItem(ME_KEY); } catch(e){} if (typeof syncPushPlayer === 'function') syncPushPlayer(); }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1081,29 +1081,61 @@ function checkPosition(){
   }
   $('#posAlert').innerHTML = `<div class="alert"><span style="font-size:20px">${icon}</span><span>${msg}</span><button class="x" onclick="this.parentNode.remove()">×</button></div>`;
   const plain = msg.replace(/<[^>]+>/g, '');
-  if (document.hidden && 'Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker){
-    navigator.serviceWorker.ready.then(r => r.showNotification('Kandy Pool League', {body: plain, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'kandy-pos'})).catch(() => {});
-  } else if (!$('#board.active')) toast(plain.length > 70 ? plain.slice(0, 68) + '…' : plain);
+  if (!$('#board.active')) toast(plain.length > 70 ? plain.slice(0, 68) + '…' : plain);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) schedulePosCheck(); });
+const VAPID = window.FIREBASE_VAPID_KEY || '';
+let pushOn = false; try { pushOn = localStorage.getItem('kandyPool.pushToken') ? true : false; } catch(e){}
 function renderNotify(){
   const c = $('#notifyCard'); if (!c) return;
-  const can = 'Notification' in window, perm = can ? Notification.permission : 'unsupported';
-  c.innerHTML = `<p class="muted" style="font-size:13px">Get told when your place on the monthly <b>8 Ball Singles</b> table changes. Alerts show when you open the app, and as a phone notification while the app is open in the background.</p>
+  const can = 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
+  const perm = can ? Notification.permission : 'unsupported';
+  const iOSnotInstalled = (/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) && !(matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
+  c.innerHTML = `<p class="muted" style="font-size:13px">Get a phone notification when your place on the monthly <b>8 Ball Singles</b> table changes, even when the app is closed. Changes also show in the app when you open it.</p>
     ${!me ? '<p class="muted" style="font-size:13px;margin-top:8px">Register yourself on the Players screen first.</p>' :
-      perm === 'granted' ? '<p style="margin-top:8px"><b class="live">● Phone notifications on</b></p>' :
-      perm === 'denied' ? '<p class="muted" style="font-size:13px;margin-top:8px">Notifications are blocked for this site. You can allow them in your browser or phone settings. In-app alerts still work.</p>' :
-      can ? '<button class="btn" onclick="enableNotify()">Turn On Phone Notifications</button>' :
-      '<p class="muted" style="font-size:13px;margin-top:8px">This browser can\'t show notifications. In-app alerts still work. (On iPhone, add the app to your home screen first.)</p>'}`;
+      !SHARED || !VAPID ? '<p class="muted" style="font-size:13px;margin-top:8px">Phone notifications are being set up. In-app alerts work now.</p>' :
+      iOSnotInstalled ? '<p class="muted" style="font-size:13px;margin-top:8px">On iPhone, add the app to your home screen first (Join tab → Add to Home Screen), then open it from there and turn notifications on.</p>' :
+      perm === 'denied' ? '<p class="muted" style="font-size:13px;margin-top:8px">Notifications are blocked for this app. Allow them in your phone settings, then come back here.</p>' :
+      !can ? '<p class="muted" style="font-size:13px;margin-top:8px">This browser can\'t receive notifications. In-app alerts still work.</p>' :
+      perm === 'granted' && pushOn ? `<p style="margin-top:8px"><b class="live">● Phone notifications on</b> <span class="muted">for ${esc(pName(me))}</span></p><button class="btn ghost small" style="margin-top:8px" onclick="disablePush()">Turn Off</button>` :
+      '<button class="btn gold" onclick="enablePush()">Turn On Phone Notifications</button>'}`;
 }
-async function enableNotify(){
-  try { const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Notifications on' : 'Notifications not allowed'); } catch(e){}
-  renderNotify();
+let _msg = null;
+async function messaging(){
+  if (_msg) return _msg;
+  const base = 'https://www.gstatic.com/firebasejs/10.12.2/';
+  const [appM, mM] = await Promise.all([import(base+'firebase-app.js'), import(base+'firebase-messaging.js')]);
+  const app = appM.getApps().length ? appM.getApp() : appM.initializeApp(CFG);
+  return (_msg = {m: mM, inst: mM.getMessaging(app)});
+}
+async function enablePush(){
+  if (!connected) return toast('Still connecting – try again in a moment');
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted'){ toast('Notifications not allowed'); return renderNotify(); }
+    const reg = await navigator.serviceWorker.ready;
+    const {m, inst} = await messaging();
+    const token = await m.getToken(inst, {vapidKey: VAPID, serviceWorkerRegistration: reg});
+    if (!token) throw new Error('no token');
+    await fs.setDoc(fs.doc(fsdb,'pushTokens',token), {token, player: me, uid: myUid, since: today()});
+    try { localStorage.setItem('kandyPool.pushToken', token); } catch(e){}
+    pushOn = true; toast('Notifications on'); renderNotify();
+  } catch(e){ console.error(e); toast('Could not turn on notifications'); renderNotify(); }
+}
+async function disablePush(){
+  let token = null; try { token = localStorage.getItem('kandyPool.pushToken'); localStorage.removeItem('kandyPool.pushToken'); } catch(e){}
+  try { if (token) await fs.deleteDoc(fs.doc(fsdb,'pushTokens',token)); const {m, inst} = await messaging(); await m.deleteToken(inst); } catch(e){}
+  pushOn = false; toast('Notifications off'); renderNotify();
+}
+// keep the token pointed at the right player if this phone switches player
+function syncPushPlayer(){
+  let token = null; try { token = localStorage.getItem('kandyPool.pushToken'); } catch(e){}
+  if (SHARED && connected && token && me) fs.setDoc(fs.doc(fsdb,'pushTokens',token), {token, player: me, uid: myUid, since: today()}).catch(() => {});
 }
 
 /* ---------- What's New (shown once per release) ---------- */
 const WHATS_NEW = {
-  version: '2026-12-13b',
+  version: '2026-12-13c',
   items: [
     ['🎱', '<b>8 Ball & 9 Ball leagues</b>: pick the game when you record a result. All games so far are 8 Ball.'],
     ['🧠', '<b>Elo skill rating</b>: rewards beating stronger players. Tap <b>Elo</b> on the table to sort by it.'],
@@ -1111,7 +1143,7 @@ const WHATS_NEW = {
     ['🔥', '<b>Win streaks & Tonight</b>: see who\'s on fire and every game played tonight.'],
     ['⏳', '<b>Provisional players</b>: under 10 games? You\'re listed below the line with games to go.'],
     ['↩️', '<b>Undo</b>: saved the wrong result? Tap Undo within 10 seconds.'],
-    ['🔔', '<b>Position alerts</b>: get told when you move up or down the monthly table. Turn on phone notifications in the Data tab.'],
+    ['🔔', '<b>Position alerts</b>: get a phone notification when you move up or down the monthly table. Turn them on in the Data tab.'],
     ['🍺', '<b>Monthly prize</b>: top of 8 Ball Singles (10+ games) wins a free bucket of Tiger Beer!'],
   ]
 };
