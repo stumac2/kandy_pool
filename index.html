@@ -195,6 +195,9 @@
   .bcol:last-child .bm::after{display:none}
   .champ{text-align:center;padding:14px;background:var(--ink);color:var(--gold);border-radius:12px;margin-bottom:12px;font-family:Oswald;letter-spacing:.04em;text-transform:uppercase}
   .champ b{display:block;font-size:24px;color:#fff}
+  .bk-overlay{position:fixed;z-index:40;background:var(--cream);top:0;left:0;width:100vh;height:100vw;transform-origin:top left;transform:translateX(100vw) rotate(90deg);overflow:auto;padding:10px 12px}
+  .bk-overlay .bracket{min-height:calc(100vw - 70px)}
+  .bk-close{position:sticky;top:0;float:right;z-index:2}
   .landscape-hint{font-size:12px;color:var(--muted);text-align:center;margin:4px 0 10px}
   body.cup-wide header{display:none}
   body.cup-wide main{max-width:none;padding:8px 10px}
@@ -1033,6 +1036,7 @@ async function saveCup(cup){
 
 function renderCup(){
   const el = $('#cupView'); if (!el) return;
+  if (bracketOpen){ if (isWide() || !$('#cup.active')) closeBracketView(); else openBracketView(bracketOpen); }
   document.body.classList.toggle('cup-wide', !!($('#cup.active') && isWide()));
   if (cupSetup) return renderCupSetup();
   const sorted = [...cups].sort((a,b) => (b.created||0) - (a.created||0));
@@ -1056,16 +1060,32 @@ function renderCup(){
   if (wide){
     el.innerHTML = `<div class="cup-head"><div style="flex:1"><h2>${esc(cup.name)}</h2><div class="cup-meta">${GAME_LABEL[cup.game||'8']} · ${fmtDate(cup.date)}${B.champion ? ` · 🏆 ${esc(cupName(B.champion))}` : ''}</div></div>
       <button class="btn ghost small" onclick="cupFullscreen()">⛶ Full screen</button></div>
-      <div class="bracket">${B.rounds.map((rd, r) => `<div class="bcol"><h4>${roundName(r, B.R)} · race to ${rd[0].race}</h4><div class="bbody">${rd.map(m => bracketBox(cup, m)).join('')}</div></div>`).join('')}</div>`;
+      ${bracketHTML(cup)}`;
     return;
   }
   el.innerHTML = head + champ +
     `<div class="seg" style="margin-bottom:10px">${B.rounds.map((rd, r) => `<button class="${r===cupRound?'on':''}" onclick="cupRound=${r};renderCup()">${roundName(r, B.R).replace('Quarter-finals','QF').replace('Semi-finals','SF').replace('Round of ','R')}</button>`).join('')}</div>
     <div class="muted" style="font-size:12px;margin-bottom:8px">${roundName(cupRound, B.R)} · race to ${B.rounds[cupRound][0].race}${isAdmin && cup.status!=='done' ? ' · tap a match to score it' : ''}</div>
     ${B.rounds[cupRound].map(m => matchCard(cup, m)).join('')}
-    <div class="landscape-hint">↻ Turn your phone sideways to see the full knockout chart</div>
+    <button class="btn" style="margin-top:4px" onclick="openBracketView('${cup.id}')">⤢ View full bracket</button>
+    <div class="landscape-hint">or turn your phone sideways</div>
     ${admin}${others}${honour}`;
 }
+function bracketHTML(cup){
+  const B = bracket(cup);
+  return `<div class="bracket">${B.rounds.map((rd, r) => `<div class="bcol"><h4>${roundName(r, B.R)} · race to ${rd[0].race}</h4><div class="bbody">${rd.map(m => bracketBox(cup, m)).join('')}</div></div>`).join('')}</div>`;
+}
+let bracketOpen = null;
+function openBracketView(id){
+  bracketOpen = id; closeBracketView(true);
+  const cup = cups.find(c => c.id===id); if (!cup) return;
+  const B = bracket(cup), o = document.createElement('div');
+  o.className = 'bk-overlay'; o.id = 'bkOverlay';
+  o.innerHTML = `<button class="btn small bk-close" onclick="closeBracketView()">✕ Close</button>
+    <div class="cup-head"><div><h2>${esc(cup.name)}</h2><div class="cup-meta">${GAME_LABEL[cup.game||'8']} · ${fmtDate(cup.date)}${B.champion ? ` · 🏆 ${esc(cupName(B.champion))}` : ''}</div></div></div>${bracketHTML(cup)}`;
+  document.body.appendChild(o);
+}
+function closeBracketView(keep){ const o = $('#bkOverlay'); if (o) o.remove(); if (!keep) bracketOpen = null; }
 function isWide(){ return window.innerWidth > window.innerHeight && window.innerWidth >= 560; }
 window.addEventListener('resize', () => { if ($('#cup.active')) renderCup(); else document.body.classList.remove('cup-wide'); });
 function cupFullscreen(){ const d = document.documentElement; (d.requestFullscreen ? d.requestFullscreen() : Promise.reject()).catch(() => toast('Full screen not available here')); }
