@@ -118,6 +118,8 @@ def main():
     now = datetime.datetime.now(KL) - datetime.timedelta(hours=DAY_START_HOUR)
     ym, month = f"{now:%Y-%m}", f"{now:%B}"
     token = None if DRY else auth_token()
+    if not DRY:
+        print("::notice::Signed in to Firebase with the service account")
     players = fetch_public("players")
     matches = fetch_public("matches")
     names = {p["id"]: p.get("name", p["id"]) for p in players}
