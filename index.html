@@ -152,6 +152,9 @@
   .fire{font-size:12px;white-space:nowrap}
   .edit{background:none;border:0;color:var(--muted);font-size:15px;cursor:pointer;padding:4px 6px}
   .sheet select,.sheet input{margin-bottom:8px}
+  .wn li{margin:0 0 10px 0;list-style:none;display:flex;gap:10px;font-size:14px;line-height:1.45}
+  .wn li span:first-child{font-size:18px;line-height:1.2}
+  .wn ul{padding:0;margin:6px 0 4px}
   .hint{font-size:13px;color:var(--muted);margin-top:4px}
 </style>
 </head>
@@ -1046,6 +1049,33 @@ $('#copyJoin').onclick = async () => {
   catch(e){ prompt('Copy this link:', JOIN_URL); }
 };
 
+/* ---------- What's New (shown once per release) ---------- */
+const WHATS_NEW = {
+  version: '2026-12-13',
+  items: [
+    ['🎱', '<b>8 Ball & 9 Ball leagues</b>: pick the game when you record a result. All games so far are 8 Ball.'],
+    ['🧠', '<b>Elo skill rating</b>: rewards beating stronger players. Tap <b>Elo</b> on the table to sort by it.'],
+    ['📈', '<b>Form charts</b>: tap any player to see wins and win % over time.'],
+    ['🔥', '<b>Win streaks & Tonight</b>: see who\'s on fire and every game played tonight.'],
+    ['⏳', '<b>Provisional players</b>: under 10 games? You\'re listed below the line with games to go.'],
+    ['↩️', '<b>Undo</b>: saved the wrong result? Tap Undo within 10 seconds.'],
+    ['🍺', '<b>Monthly prize</b>: top of 8 Ball Singles (10+ games) wins a free bucket of Tiger Beer!'],
+  ]
+};
+function maybeShowWhatsNew(){
+  let seen = null; try { seen = localStorage.getItem('kandyPool.seenWhatsNew'); } catch(e){}
+  if (seen === WHATS_NEW.version) return;
+  if (new URLSearchParams(location.search).has('join')) return; // let new players register first
+  $('#editSheet').innerHTML = `<h3>What's New 🎉</h3><div class="wn"><ul>${WHATS_NEW.items.map(([i,t]) => `<li><span>${i}</span><span>${t}</span></li>`).join('')}</ul></div>
+    <button class="btn gold" onclick="closeWhatsNew()">Let's Play</button>`;
+  $('#editModal').classList.add('show');
+}
+function closeWhatsNew(){
+  try { localStorage.setItem('kandyPool.seenWhatsNew', WHATS_NEW.version); } catch(e){}
+  $('#editModal').classList.remove('show');
+}
+$('#editModal').addEventListener('click', e => { if (e.target.id==='editModal' && $('#editSheet .wn')) closeWhatsNew(); });
+
 /* ---------- Start up ---------- */
 async function startShared(){
   $('#syncStatus').textContent = 'Connecting…';
@@ -1073,6 +1103,7 @@ async function startShared(){
 }
 if (SHARED) { render(); startShared(); }
 else { db = loadLocal(); save(); render(); }
+setTimeout(maybeShowWhatsNew, 600);
 // Deep link: ?join opens the registration screen (used by the QR code)
 if (new URLSearchParams(location.search).has('join')) { go('players'); setTimeout(() => { if (!me) $('#pName').focus(); }, 400); }
 
