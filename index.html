@@ -591,6 +591,7 @@ let boardSort = 'pct', sortAsc = false; // column key and direction
 function setSort(k){ if (boardSort === k) sortAsc = !sortAsc; else { boardSort = k; sortAsc = (k === 'name'); } renderBoard(); }
 function showEloInfo(){
   $('#editSheet').innerHTML = `<h3>How the Elo rating works</h3>
+    <p><b>Elo isn't an abbreviation.</b> It's named after Arpad Elo, a Hungarian-American physics professor and chess player who created it to rate chess players. US Chess adopted it in 1960 and FIDE, the world chess body, in 1970. It's now used across many sports and games.</p>
     <p><b>Everyone starts at 1000.</b> After every singles game, the winner gains points and the loser loses the same amount.</p>
     <p><b>How many points depends on who you play.</b> Beat someone rated higher than you and you gain a lot (up to 32). Beat someone much lower and you gain only a few. Losing to a stronger player costs little; losing to a weaker one costs more.</p>
     <p><b>Why it's useful:</b> win % treats every win the same. Elo rewards beating good players, so it's a fairer guide to who's actually strongest, even if people have played different numbers of games.</p>
