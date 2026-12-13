@@ -157,6 +157,11 @@
   .wn ul{padding:0;margin:6px 0 4px}
   .alert{background:#fff7dc;border:1px solid var(--gold);border-radius:12px;padding:10px 12px;margin-bottom:12px;display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.4}
   .alert .x{margin-left:auto;background:none;border:0;font-size:18px;color:var(--muted);cursor:pointer;line-height:1}
+  .follow-chips{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px 30px}
+  .follow-chips button{border:1px solid var(--line);background:#fff;border-radius:16px;padding:5px 10px;font:inherit;font-size:13px;cursor:pointer}
+  .follow-chips button.on{background:var(--ink);color:var(--gold);border-color:var(--ink)}
+  .opt{display:flex;gap:10px;align-items:flex-start;padding:8px 0;font-size:14px;line-height:1.4;cursor:pointer}
+  .opt input{width:20px;height:20px;margin-top:1px;accent-color:var(--gold-d);flex:0 0 20px}
   .hint{font-size:13px;color:var(--muted);margin-top:4px}
 </style>
 </head>
@@ -264,7 +269,7 @@
       <button class="btn gold" id="installBtn2">＋ Add to Home Screen</button>
       <button class="btn ghost localOnly" id="resetBtn" style="color:var(--loss)">Reset All Data</button>
     </div>
-    <h2>Position Alerts</h2>
+    <h2>Notifications</h2>
     <div class="card" id="notifyCard"></div>
     <h2>Admin</h2>
     <div class="card" id="adminCard"></div>
@@ -690,6 +695,7 @@ function showProfile(id, keepScroll){
       ${canEdit(p) ? `<button class="btn ghost" onclick="renamePlayer('${id}')">✎ Edit Name</button>` : ''}
       ${isAdmin ? `<button class="btn ghost" style="color:var(--loss)" onclick="removePlayer('${id}')">Remove</button>` : ''}
       ${SHARED && me!==id ? `<button class="btn ghost" onclick="claimMe('${id}')">This is me</button>` : ''}
+      ${me && me!==id ? `<button class="btn ${pushPrefs.fol && pushPrefs.follow.includes(id) ? 'gold' : 'ghost'}" onclick="followFromProfile('${id}')">${pushPrefs.fol && pushPrefs.follow.includes(id) ? '✓ Following' : '🔔 Follow'}</button>` : ''}
     </div>`;
   document.querySelectorAll('.screen').forEach(sc => sc.classList.toggle('active', sc.id==='profile'));
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
@@ -1086,19 +1092,42 @@ function checkPosition(){
 document.addEventListener('visibilitychange', () => { if (!document.hidden) schedulePosCheck(); });
 const VAPID = window.FIREBASE_VAPID_KEY || '';
 let pushOn = false; try { pushOn = localStorage.getItem('kandyPool.pushToken') ? true : false; } catch(e){}
+let pushPrefs = {pos: true, live: true, fol: false, follow: []};
+try { pushPrefs = {...pushPrefs, ...JSON.parse(localStorage.getItem('kandyPool.pushPrefs') || '{}')}; } catch(e){}
+const prefBoxes = () => `
+  <label class="opt"><input type="checkbox" id="prefPos" ${pushPrefs.pos?'checked':''} onchange="prefChanged()"><span><b>My table position</b><br><span class="muted" style="font-size:12px">When you move up or down this month's 8 Ball Singles table</span></span></label>
+  <label class="opt"><input type="checkbox" id="prefLive" ${pushPrefs.live?'checked':''} onchange="prefChanged()"><span><b>Pool's on at Kandy</b><br><span class="muted" style="font-size:12px">Once a night, when the first games are being played</span></span></label>
+  <label class="opt"><input type="checkbox" id="prefFol" ${pushPrefs.fol?'checked':''} onchange="prefChanged()"><span><b>Players I follow</b><br><span class="muted" style="font-size:12px">Once a night, when someone you pick starts playing</span></span></label>
+  ${pushPrefs.fol ? `<div class="follow-chips">${[...db.players].filter(p => p.id!==me).sort((a,b)=>a.name.localeCompare(b.name)).map(p => `<button class="${pushPrefs.follow.includes(p.id)?'on':''}" onclick="toggleFollow('${p.id}')">${pushPrefs.follow.includes(p.id)?'✓ ':''}${esc(p.name)}</button>`).join('')}</div>` : ''}`;
+function toggleFollow(id){
+  const f = new Set(pushPrefs.follow); f.has(id) ? f.delete(id) : f.add(id);
+  pushPrefs.follow = [...f]; savePrefs(); renderNotify();
+}
+function readPrefs(){ return {...pushPrefs, pos: !!($('#prefPos') && $('#prefPos').checked), live: !!($('#prefLive') && $('#prefLive').checked), fol: !!($('#prefFol') && $('#prefFol').checked)}; }
+const anyPref = p => p.pos || p.live || (p.fol && p.follow.length);
+function savePrefs(){
+  try { localStorage.setItem('kandyPool.pushPrefs', JSON.stringify(pushPrefs)); } catch(e){}
+  if (!pushOn) return;
+  let token = null; try { token = localStorage.getItem('kandyPool.pushToken'); } catch(e){}
+  if (token && connected) fs.setDoc(fs.doc(fsdb,'pushTokens',token), {token, player: me, uid: myUid, pos: pushPrefs.pos, live: pushPrefs.live, follow: pushPrefs.fol ? pushPrefs.follow : []}, {merge: true}).then(() => toast('Saved')).catch(fail);
+}
+function prefChanged(){
+  const was = pushPrefs.fol; pushPrefs = readPrefs(); savePrefs();
+  if (was !== pushPrefs.fol) renderNotify();
+}
 function renderNotify(){
   const c = $('#notifyCard'); if (!c) return;
   const can = 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
   const perm = can ? Notification.permission : 'unsupported';
   const iOSnotInstalled = (/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) && !(matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
-  c.innerHTML = `<p class="muted" style="font-size:13px">Get a phone notification when your place on the monthly <b>8 Ball Singles</b> table changes, even when the app is closed. Changes also show in the app when you open it.</p>
+  c.innerHTML = `<p class="muted" style="font-size:13px">Phone notifications, even when the app is closed. Choose what you'd like:</p>
     ${!me ? '<p class="muted" style="font-size:13px;margin-top:8px">Register yourself on the Players screen first.</p>' :
       !SHARED || !VAPID ? '<p class="muted" style="font-size:13px;margin-top:8px">Phone notifications are being set up. In-app alerts work now.</p>' :
       iOSnotInstalled ? '<p class="muted" style="font-size:13px;margin-top:8px">On iPhone, add the app to your home screen first (Join tab → Add to Home Screen), then open it from there and turn notifications on.</p>' :
       perm === 'denied' ? '<p class="muted" style="font-size:13px;margin-top:8px">Notifications are blocked for this app. Allow them in your phone settings, then come back here.</p>' :
       !can ? '<p class="muted" style="font-size:13px;margin-top:8px">This browser can\'t receive notifications. In-app alerts still work.</p>' :
-      perm === 'granted' && pushOn ? `<p style="margin-top:8px"><b class="live">● Phone notifications on</b> <span class="muted">for ${esc(pName(me))}</span></p><button class="btn ghost small" style="margin-top:8px" onclick="disablePush()">Turn Off</button>` :
-      '<button class="btn gold" onclick="enablePush()">Turn On Phone Notifications</button>'}`;
+      perm === 'granted' && pushOn ? `<p style="margin-top:8px"><b class="live">● Phone notifications on</b> <span class="muted">for ${esc(pName(me))}</span></p>${prefBoxes()}<button class="btn ghost small" style="margin-top:6px" onclick="disablePush()">Turn All Off</button>` :
+      `${prefBoxes()}<button class="btn gold" onclick="enablePush()">Turn On Phone Notifications</button>`}`;
 }
 let _msg = null;
 async function messaging(){
@@ -1110,6 +1139,7 @@ async function messaging(){
 }
 async function enablePush(){
   if (!connected) return toast('Still connecting – try again in a moment');
+  if (!anyPref(readPrefs())) return toast(readPrefs().fol ? 'Pick at least one player to follow' : 'Tick at least one option');
   try {
     const perm = await Notification.requestPermission();
     if (perm !== 'granted'){ toast('Notifications not allowed'); return renderNotify(); }
@@ -1117,7 +1147,9 @@ async function enablePush(){
     const {m, inst} = await messaging();
     const token = await m.getToken(inst, {vapidKey: VAPID, serviceWorkerRegistration: reg});
     if (!token) throw new Error('no token');
-    await fs.setDoc(fs.doc(fsdb,'pushTokens',token), {token, player: me, uid: myUid, since: today()});
+    pushPrefs = readPrefs(); try { localStorage.setItem('kandyPool.pushPrefs', JSON.stringify(pushPrefs)); } catch(e){}
+    if (!anyPref(pushPrefs)) return toast('Tick at least one option');
+    await fs.setDoc(fs.doc(fsdb,'pushTokens',token), {token, player: me, uid: myUid, since: today(), pos: pushPrefs.pos, live: pushPrefs.live, follow: pushPrefs.fol ? pushPrefs.follow : []}, {merge: true});
     try { localStorage.setItem('kandyPool.pushToken', token); } catch(e){}
     pushOn = true; toast('Notifications on – a confirmation will arrive within 10–15 min'); renderNotify();
   } catch(e){ console.error(e); toast('Could not turn on notifications'); renderNotify(); }
@@ -1127,15 +1159,22 @@ async function disablePush(){
   try { if (token) await fs.deleteDoc(fs.doc(fsdb,'pushTokens',token)); const {m, inst} = await messaging(); await m.deleteToken(inst); } catch(e){}
   pushOn = false; toast('Notifications off'); renderNotify();
 }
+function followFromProfile(id){
+  const f = new Set(pushPrefs.follow);
+  if (pushPrefs.fol && f.has(id)) f.delete(id); else { f.add(id); pushPrefs.fol = true; }
+  pushPrefs.follow = [...f]; savePrefs();
+  toast(f.has(id) ? (pushOn ? `Following ${pName(id)}` : `Following ${pName(id)} – turn on notifications in the Data tab`) : `Unfollowed ${pName(id)}`);
+  showProfile(id, true);
+}
 // keep the token pointed at the right player if this phone switches player
 function syncPushPlayer(){
   let token = null; try { token = localStorage.getItem('kandyPool.pushToken'); } catch(e){}
-  if (SHARED && connected && token && me) fs.setDoc(fs.doc(fsdb,'pushTokens',token), {token, player: me, uid: myUid, since: today()}).catch(() => {});
+  if (SHARED && connected && token && me) fs.setDoc(fs.doc(fsdb,'pushTokens',token), {token, player: me, uid: myUid}, {merge: true}).catch(() => {});
 }
 
 /* ---------- What's New (shown once per release) ---------- */
 const WHATS_NEW = {
-  version: '2026-12-13c',
+  version: '2026-12-13e',
   items: [
     ['🎱', '<b>8 Ball & 9 Ball leagues</b>: pick the game when you record a result. All games so far are 8 Ball.'],
     ['🧠', '<b>Elo skill rating</b>: rewards beating stronger players. Tap <b>Elo</b> on the table to sort by it.'],
@@ -1143,7 +1182,7 @@ const WHATS_NEW = {
     ['🔥', '<b>Win streaks & Tonight</b>: see who\'s on fire and every game played tonight.'],
     ['⏳', '<b>Provisional players</b>: under 10 games? You\'re listed below the line with games to go.'],
     ['↩️', '<b>Undo</b>: saved the wrong result? Tap Undo within 10 seconds.'],
-    ['🔔', '<b>Position alerts</b>: get a phone notification when you move up or down the monthly table. Turn them on in the Data tab.'],
+    ['🔔', '<b>Phone notifications</b>: when your table position changes, when pool\'s on at Kandy, or when players you follow are playing. Choose in the Data tab, or tap 🔔 Follow on a player.'],
     ['🍺', '<b>Monthly prize</b>: top of 8 Ball Singles (10+ games) wins a free bucket of Tiger Beer!'],
   ]
 };

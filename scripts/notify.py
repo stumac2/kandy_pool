@@ -136,31 +136,101 @@ def main():
         st, d = call(f"{BASE}/meta/notifyState", token)
         f = d.get("fields", {}) if st == 200 else {}
         prev = {"ym": f.get("ym", {}).get("stringValue"),
-                "order": [v.get("stringValue") for v in f.get("order", {}).get("arrayValue", {}).get("values", [])]}
+                "order": [v.get("stringValue") for v in f.get("order", {}).get("arrayValue", {}).get("values", [])],
+                "liveDay": f.get("liveDay", {}).get("stringValue"),
+                "seen": [v.get("stringValue") for v in f.get("seen", {}).get("arrayValue", {}).get("values", [])]}
+
+    state = {"liveDay": prev.get("liveDay") or "", "seen": prev.get("seen") or []}
 
     def save_state():
         if DRY:
-            json.dump({"ym": ym, "order": order}, open("/tmp/notify_state.json", "w"))
+            json.dump({"ym": ym, "order": order, "liveDay": state["liveDay"], "seen": state["seen"]}, open("/tmp/notify_state.json", "w"))
         else:
             body = {"fields": {"ym": {"stringValue": ym},
+                               "liveDay": {"stringValue": state["liveDay"]},
+                               "seen": {"arrayValue": {"values": [{"stringValue": i} for i in state["seen"]]}},
                                "order": {"arrayValue": {"values": [{"stringValue": i} for i in order]}},
                                "updated": {"stringValue": datetime.datetime.now(KL).isoformat(timespec="seconds")}}}
             st, d = call(f"{BASE}/meta/notifyState", token, body, "PATCH")
             if st != 200:
                 raise SystemExit(f"save state failed: {st} {d}")
 
+    # "Pool's on at Kandy": once per league night, when the first games appear
+    day = f"{now:%Y-%m-%d}"
+    tonight = [m for m in matches if match_date(m) == day]
+    live_sent = False
+    tokens = None
+    if tonight and state["liveDay"] != day:
+        playing = []
+        for m in sorted(tonight, key=lambda m: m.get("ts") or 0):
+            for k in ("w", "l", "w1", "w2", "l1", "l2"):
+                if m.get(k) and m[k] not in playing:
+                    playing.append(m[k])
+        who = [names.get(i, "Someone") for i in playing]
+        who_txt = " and ".join(who) if len(who) <= 2 else f"{', '.join(who[:2])} and {len(who) - 2} other{'s' if len(who) > 3 else ''}"
+        body = f"🎱 Pool's on at Kandy! {who_txt} {'is' if len(who) == 1 else 'are'} playing. Come down and get a game in."
+        print("live alert:", body)
+        tokens = [] if DRY else fetch_auth("pushTokens", token)
+        n = 0
+        for t in tokens:
+            if t.get("live", True) is False or t.get("player") in playing:
+                continue
+            if send(token, t, body, f"live-{day}"):
+                n += 1
+        print(f"sent {n} live alert(s)")
+        state["liveDay"] = day
+        state["seen"] = []
+        live_sent = True
+        live_got = {t["id"] for t in tokens if t.get("live", True) is not False and t.get("player") not in playing}
+    else:
+        live_got = set()
+
+    # Followed players: once per night per player, when they first appear tonight
+    if tonight:
+        if state["liveDay"] != day:
+            state["liveDay"], state["seen"] = day, []
+        playing_now = []
+        for m in sorted(tonight, key=lambda m: m.get("ts") or 0):
+            for k in ("w", "l", "w1", "w2", "l1", "l2"):
+                if m.get(k) and m[k] not in playing_now:
+                    playing_now.append(m[k])
+        new_players = [p for p in playing_now if p not in state["seen"]]
+        if new_players:
+            if tokens is None:
+                tokens = [] if DRY else fetch_auth("pushTokens", token)
+            n = 0
+            for t in tokens:
+                fol = [p for p in new_players if p in (t.get("follow") or []) and p != t.get("player")]
+                if not fol:
+                    continue
+                if t["id"] in live_got:
+                    continue  # they just got the "pool's on" alert for tonight
+                who = [names.get(p, "Someone") for p in fol]
+                body = f"🎱 {' and '.join(who)} {'is' if len(who) == 1 else 'are'} playing at Kandy now."
+                if send(token, t, body, f"follow-{day}-{'-'.join(fol)}"):
+                    n += 1
+            print(f"follow alerts: {n} sent for {[names.get(p) for p in new_players]}")
+            state["seen"] = state["seen"] + new_players
+            live_sent = True   # make sure state is saved
+
     if prev.get("ym") != ym:
         print(f"new month or first run: storing standings for {ym}: {order}")
         return save_state()
     if prev.get("order") == order:
-        print("no change"); return
+        print("no table change")
+        if live_sent:
+            save_state()
+        return
 
     msgs = {pid: message(pid, prev["order"], order, names, month) for pid in names}
     msgs = {k: v for k, v in msgs.items() if v}
     print("changes:", json.dumps(msgs, ensure_ascii=False, indent=1))
-    tokens = [] if DRY else fetch_auth("pushTokens", token)
+    if tokens is None:
+        tokens = [] if DRY else fetch_auth("pushTokens", token)
     sent = 0
     for t in tokens:
+        if t.get("pos", True) is False:
+            continue
         body = msgs.get(t.get("player"))
         if body and send(token, t, body, f"pos-{ym}"):
             sent += 1
