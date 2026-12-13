@@ -46,7 +46,10 @@ service cloud.firestore {
         && request.resource.data.by == request.auth.uid
         && (validSingles(request.resource.data) || validDoubles(request.resource.data));
       allow delete: if signedIn() && (resource.data.by == request.auth.uid || isAdmin());
-      allow update: if false;
+      // Admins can fix a result or merge players; the original recorder is kept
+      allow update: if isAdmin()
+        && request.resource.data.by == resource.data.by
+        && (validSingles(request.resource.data) || validDoubles(request.resource.data));
     }
   }
 }
