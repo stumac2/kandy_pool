@@ -52,7 +52,8 @@
   .sheet ol{padding-left:20px;line-height:1.9}
   .sheet img{width:56px;height:56px;border-radius:12px;float:right;border:1px solid var(--line)}
   header img{width:58px;height:58px;object-fit:contain;display:block;flex:0 0 58px}
-  header h1{font-size:20px;color:var(--ink);font-weight:700;line-height:1.1}
+  header h1{font-size:clamp(14px, 4.6vw, 20px);color:var(--ink);font-weight:700;line-height:1.1;white-space:nowrap}
+  @media (max-width: 380px){ header img{width:46px;height:46px;flex-basis:46px} .install{padding:6px 10px!important;font-size:12px!important} }
   main{max-width:640px;margin:0 auto;padding:16px}
   h2{font-size:20px;margin:6px 0 12px;display:flex;align-items:center;gap:8px}
   h2::before{content:"";width:6px;height:20px;background:var(--gold);border-radius:2px}
@@ -172,7 +173,7 @@
 <header>
   <div class="head-row">
     <img src="logo.jpg" alt="Kandy Restobar">
-    <div style="min-width:0"><h1>Pool League</h1><div id="syncStatus" class="muted" style="font-size:12px;margin-top:1px"></div></div>
+    <div style="min-width:0"><h1>Kandy Pool League</h1><div id="syncStatus" class="muted" style="font-size:12px;margin-top:1px"></div></div>
     <button class="install" id="installBtn">＋ Add App</button>
   </div>
   <div class="prize" id="prizeCard">
