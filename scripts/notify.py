@@ -7,7 +7,7 @@ print what would be sent without credentials (reads public data, uses a local st
 """
 import json, os, sys, urllib.request, urllib.error, urllib.parse, datetime
 sys.path.insert(0, os.path.dirname(__file__))
-from backup import fetch as fetch_public, match_date, KL, DAY_START_HOUR, MIN_GAMES
+from backup import fetch as fetch_public, match_date, KL, DAY_START_HOUR, MIN_GAMES, month_awards, month_winner, AWARDS
 
 PROJECT = "kandy-pool"
 BASE = f"https://firestore.googleapis.com/v1/projects/{PROJECT}/databases/(default)/documents"
@@ -185,6 +185,36 @@ def cup_ready_alerts(names):
     return out
 
 
+def send_month_end(pym, players, matches, names, token, tokens):
+    """Month just finished: tell the champions and award winners."""
+    y, mo = map(int, pym.split("-"))
+    mname = datetime.date(y, mo, 1).strftime("%B")
+    per = {}
+    c8 = month_winner(players, matches, pym, "8")
+    if c8:
+        per.setdefault(c8["id"], []).append(f"🏆 You're the {mname} League Champion! Your free Tiger Beer bucket is waiting at the bar 🍺")
+    c9 = month_winner(players, matches, pym, "9")
+    if c9:
+        per.setdefault(c9["id"], []).append(f"🎱 You're the {mname} 9 Ball Champion!")
+    icons = {k: (ic, t) for k, ic, t in AWARDS}
+    for a in month_awards(players, matches, pym):
+        ic, t = icons[a["key"]]
+        per.setdefault(a["id"], []).append(f"{ic} You won {t} for {mname}: {a['detail']}!")
+    print("month-end:", json.dumps({names.get(k, k): v for k, v in per.items()}, ensure_ascii=False, indent=1))
+    if DRY or not per:
+        return
+    if tokens is None:
+        tokens = fetch_auth("pushTokens", token)
+    n = 0
+    for t in tokens:
+        if t.get("awards", True) is False:
+            continue
+        msgs = per.get(t.get("player"))
+        if msgs and send(token, t, " ".join(msgs) if len(msgs) <= 2 else f"🏅 You won {len(msgs)} awards for {mname}! " + " ".join(msgs[:3]), f"awards-{pym}"):
+            n += 1
+    print(f"sent {n} month-end notification(s)")
+
+
 def main():
     now = datetime.datetime.now(KL) - datetime.timedelta(hours=DAY_START_HOUR)
     ym, month = f"{now:%Y-%m}", f"{now:%B}"
@@ -307,6 +337,8 @@ def main():
             live_sent = True   # make sure state is saved
 
     if prev.get("ym") != ym:
+        if prev.get("ym"):
+            send_month_end(prev["ym"], players, matches, names, token, tokens)
         print(f"new month or first run: storing standings for {ym}: {order}")
         return save_state()
     if prev.get("order") == order:

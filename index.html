@@ -213,6 +213,14 @@
   .pick-list input{width:20px;height:20px;accent-color:var(--gold-d)}
   .race-grid{display:grid;grid-template-columns:1fr 90px;gap:6px 10px;align-items:center;margin-top:6px;font-size:14px}
   .race-grid input{padding:8px;text-align:center}
+  .award{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+  .award:first-child{border-top:0;padding-top:2px}
+  .award .ic{font-size:24px;width:32px;text-align:center}
+  .award .tt{font-family:Oswald;text-transform:uppercase;letter-spacing:.04em;font-size:12px;color:var(--muted)}
+  .award .wn{font-weight:700;font-size:15px}
+  .award .dt{font-size:12px;color:var(--muted)}
+  .badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .badges span{background:#fbf3d9;border:1px solid #ecd9a0;border-radius:14px;padding:3px 9px;font-size:12px;font-weight:600}
   .hint{font-size:13px;color:var(--muted);margin-top:4px}
 </style>
 </head>
@@ -249,6 +257,8 @@
     <div class="card" id="boardCard"></div>
     <div id="teamsWrap" style="display:none"><h2>Best Teams</h2><div class="card" id="teamsCard"></div></div>
     <div id="tonightWrap" style="display:none"><h2>Tonight</h2><div class="card" id="tonightCard"></div></div>
+    <h2>Monthly Awards</h2>
+    <div class="card" id="awardsCard"></div>
     <h2>Monthly Winners</h2>
     <div class="card" id="winnersCard"></div>
   </section>
@@ -548,8 +558,93 @@ function renderWinners(){
     return `<div class="win-row"><div class="win-month">${name}<small>${y}${ym===cur ? '<span class="live-tag">LIVE</span>' : ''}</small></div><div>${line(ym,'8')}${line(ym,'9')}</div></div>`;
   }).join('') + `<p class="muted" style="margin-top:10px;font-size:12px">Winner = top of that month's Singles table with ${PRIZE_MIN_GAMES}+ games. Finished months are locked in by the nightly backup. 🏆 = Tiger Beer bucket (8 Ball). The current month is still in play.</p>`;
 }
+/* ---------- Monthly awards (8 Ball Singles unless stated) ---------- */
+const AWARD_DEFS = [
+  ['giant', '🗡️', 'Giant Killer'], ['upset', '😱', 'Upset of the Month'], ['streak', '🔥', 'Hot Streak'],
+  ['improved', '📈', 'Most Improved'], ['iron', '🎱', 'Iron Man'], ['rookie', '🌟', 'Rookie of the Month']];
+let awardMonth = null;
+// Elo before each 8 Ball singles game, and each player's rating after each game
+let _hist = {key: '', v: null};
+function eloHistory(){
+  const key = db.matches.length + ':' + db.matches.reduce((a,m) => a + (m.ts||0) + (m.date||'').length, 0) + ':' + db.players.length;
+  if (_hist.key === key && _hist.v) return _hist.v;
+  const R = {}, pre = {}, post = {}, get = id => R[id] ?? 1000;
+  sortedMatches().filter(m => gameOf(m)==='8' && !isD(m)).forEach(m => {
+    const a = get(m.w), b = get(m.l), ea = 1/(1+Math.pow(10,(b-a)/400));
+    pre[m.id] = {w: a, l: b};
+    R[m.w] = a + 32*(1-ea); R[m.l] = b - 32*(1-ea);
+    post[m.id] = {w: R[m.w], l: R[m.l]};
+  });
+  _hist = {key, v: {pre, post}};
+  return _hist.v;
+}
+function monthAwards(ym){
+  const {pre, post} = eloHistory();
+  const inMonth = m => matchDate(m).slice(0,7) === ym;
+  const all = sortedMatches(), M8 = all.filter(m => gameOf(m)==='8' && !isD(m) && inMonth(m));
+  const byName = (a,b) => cupName(a).localeCompare(cupName(b));
+  const out = {};
+  // Giant Killer
+  const gk = {};
+  M8.forEach(m => { const g = pre[m.id].l - pre[m.id].w; if (g >= 50){ gk[m.w] = gk[m.w] || {n:0, gap:0}; gk[m.w].n++; gk[m.w].gap += g; } });
+  const gkTop = Object.keys(gk).sort((a,b) => gk[b].n-gk[a].n || gk[b].gap-gk[a].gap || byName(a,b))[0];
+  if (gkTop) out.giant = {id: gkTop, detail: `${gk[gkTop].n} win${gk[gkTop].n===1?'':'s'} over higher-rated players`};
+  // Upset of the Month
+  let up = null;
+  M8.forEach(m => { const g = pre[m.id].l - pre[m.id].w; if (g > 0 && (!up || g > up.g)) up = {m, g}; });
+  if (up) out.upset = {id: up.m.w, detail: `beat ${cupName(up.m.l)} (${Math.round(up.g)} Elo higher) on ${fmtDate(matchDate(up.m))}`};
+  // Hot Streak
+  const st = {};
+  M8.forEach(m => [m.w, m.l].forEach(id => { st[id] = st[id] || {cur:0, best:0, wins:0}; if (m.w===id){ st[id].cur++; st[id].wins++; st[id].best = Math.max(st[id].best, st[id].cur); } else st[id].cur = 0; }));
+  const stTop = Object.keys(st).filter(id => st[id].best >= 3).sort((a,b) => st[b].best-st[a].best || st[b].wins-st[a].wins || byName(a,b))[0];
+  if (stTop) out.streak = {id: stTop, detail: `${st[stTop].best} wins in a row`};
+  // Most Improved
+  const games = {}, first = {}, last = {};
+  M8.forEach(m => [m.w, m.l].forEach(id => { games[id] = (games[id]||0) + 1; const side = m.w===id ? 'w' : 'l'; if (!(id in first)) first[id] = pre[m.id][side]; last[id] = post[m.id][side]; }));
+  const imp = Object.keys(games).filter(id => games[id] >= PRIZE_MIN_GAMES).map(id => ({id, d: last[id] - first[id]})).filter(x => x.d > 0).sort((a,b) => b.d-a.d || byName(a.id,b.id))[0];
+  if (imp) out.improved = {id: imp.id, detail: `+${Math.round(imp.d)} Elo this month`};
+  // Iron Man (all league games)
+  const iron = {}, ironW = {};
+  all.filter(inMonth).forEach(m => { [...winIds(m), ...loseIds(m)].forEach(id => iron[id] = (iron[id]||0) + 1); winIds(m).forEach(id => ironW[id] = (ironW[id]||0) + 1); });
+  const ironTop = Object.keys(iron).sort((a,b) => iron[b]-iron[a] || (ironW[b]||0)-(ironW[a]||0) || byName(a,b))[0];
+  if (ironTop) out.iron = {id: ironTop, detail: `${iron[ironTop]} games played`};
+  // Rookie of the Month
+  const firstSeen = {};
+  all.forEach(m => [...winIds(m), ...loseIds(m)].forEach(id => { if (!(id in firstSeen)) firstSeen[id] = matchDate(m); }));
+  const rk = Object.keys(games).filter(id => (firstSeen[id]||'').slice(0,7) === ym && games[id] >= 5).map(id => { const w = M8.filter(m => m.w===id).length; return {id, w, g: games[id], r: w/games[id]}; })
+    .sort((a,b) => b.r-a.r || b.w-a.w || byName(a.id,b.id))[0];
+  if (rk) out.rookie = {id: rk.id, detail: `${Math.round(rk.r*100)}% win rate from ${rk.g} games, first month at Kandy`};
+  return out;
+}
+// Locked awards (from the nightly backup) win for finished months
+function awardsFor(ym){
+  const cur = today().slice(0,7), L = lockedWinners[ym] && lockedWinners[ym].awards;
+  if (ym < cur && L){ const o = {}; L.forEach(a => o[a.key] = {id: a.id, detail: a.detail, name: a.name}); return o; }
+  return monthAwards(ym);
+}
+function renderAwards(){
+  const el = $('#awardsCard'); if (!el) return;
+  const months = monthList(), cur = today().slice(0,7);
+  if (!months.length){ el.innerHTML = '<div class="empty">No games yet.</div>'; return; }
+  if (!awardMonth || !months.includes(awardMonth)) awardMonth = months[0];
+  const A = awardsFor(awardMonth);
+  const label = ym => { const [y, mo] = ym.split('-').map(Number); return new Date(y, mo-1, 1).toLocaleDateString(undefined, {month:'long', year:'numeric'}); };
+  el.innerHTML = `${months.length > 1 ? `<select style="margin-bottom:8px" onchange="awardMonth=this.value;renderAwards()">${months.map(ym => `<option value="${ym}" ${ym===awardMonth?'selected':''}>${label(ym)}${ym===cur?' (live)':''}</option>`).join('')}</select>` : `<div class="muted" style="font-size:12px;margin-bottom:6px">${label(awardMonth)}${awardMonth===cur ? ' <span class="live-tag">LIVE</span>' : ''}</div>`}
+    ${AWARD_DEFS.map(([k, ic, t]) => { const a = A[k]; return `<div class="award"><span class="ic">${ic}</span><div style="flex:1;min-width:0"><div class="tt">${t}</div>${a ? `<div class="wn pname" onclick="showProfile('${a.id}')">${esc(db.players.some(p=>p.id===a.id) ? cupName(a.id) : (a.name||'?'))}${a.id===me?' <span class="muted">(you)</span>':''}</div><div class="dt">${esc(a.detail)}</div>` : '<div class="dt">No one yet</div>'}</div></div>`; }).join('')}
+    <p class="muted" style="font-size:11px;margin-top:8px">8 Ball Singles, except Iron Man (all games). ${awardMonth===cur ? 'Live: winners are locked in when the month ends.' : 'Locked in at month end.'}</p>`;
+}
+function awardBadges(id){
+  const cur = today().slice(0,7), list = [];
+  monthList().filter(ym => ym < cur).forEach(ym => {
+    const A = awardsFor(ym), [y, mo] = ym.split('-').map(Number), when = new Date(y, mo-1, 1).toLocaleDateString(undefined, {month:'short', year:'2-digit'});
+    const w = winnerFor(ym, '8'); if (w && w.p.id===id) list.push(`🏆 Champion ${when}`);
+    AWARD_DEFS.forEach(([k, ic, t]) => { if (A[k] && A[k].id===id) list.push(`${ic} ${t} ${when}`); });
+  });
+  return list;
+}
 function renderBoard(){
   renderWinners();
+  renderAwards();
   renderPrize();
   renderTonight();
   document.querySelectorAll('#gameBtns button').forEach(b => b.classList.toggle('on', b.dataset.g===boardGame));
@@ -716,6 +811,7 @@ function showProfile(id, keepScroll){
       ${last10.length ? `<label>Last ${last10.length} games</label><div class="form-dots">${last10.map(r=>`<span class="dot ${r}">${r}</span>`).join('')}</div>` : ''}
       ${titlesFor(id) ? `<div style="margin-top:10px;font-weight:600">🏆 Monthly titles: ${titlesFor(id)}</div>` : ''}
       ${cupWins(id) ? `<div style="margin-top:6px;font-weight:600">🏆 Kandy Cup wins: ${cupWins(id)}</div>` : ''}
+      ${awardBadges(id).length ? `<div class="badges">${awardBadges(id).map(b => `<span>${b}</span>`).join('')}</div>` : ''}
       <div class="muted" style="margin-top:10px">Registered ${fmtDate(p.joined)}</div>
     </div>
     ${d.games ? `<label style="margin-top:0">${GAME_LABEL[boardGame]} Doubles</label>
@@ -1427,10 +1523,11 @@ function checkPosition(){
 document.addEventListener('visibilitychange', () => { if (!document.hidden) schedulePosCheck(); });
 const VAPID = window.FIREBASE_VAPID_KEY || '';
 let pushOn = false; try { pushOn = localStorage.getItem('kandyPool.pushToken') ? true : false; } catch(e){}
-let pushPrefs = {pos: true, live: true, fol: false, follow: []};
+let pushPrefs = {pos: true, live: true, fol: false, follow: [], awards: true};
 try { pushPrefs = {...pushPrefs, ...JSON.parse(localStorage.getItem('kandyPool.pushPrefs') || '{}')}; } catch(e){}
 const prefBoxes = () => `
   <label class="opt"><input type="checkbox" id="prefPos" ${pushPrefs.pos?'checked':''} onchange="prefChanged()"><span><b>My table position</b><br><span class="muted" style="font-size:12px">When you move up or down this month's 8 Ball Singles table</span></span></label>
+  <label class="opt"><input type="checkbox" id="prefAw" ${pushPrefs.awards!==false?'checked':''} onchange="prefChanged()"><span><b>Awards</b><br><span class="muted" style="font-size:12px">When you win a monthly award or the league</span></span></label>
   <label class="opt"><input type="checkbox" id="prefLive" ${pushPrefs.live?'checked':''} onchange="prefChanged()"><span><b>Pool's on at Kandy</b><br><span class="muted" style="font-size:12px">Once a night, when the first games are being played</span></span></label>
   <label class="opt"><input type="checkbox" id="prefFol" ${pushPrefs.fol?'checked':''} onchange="prefChanged()"><span><b>Players I follow</b><br><span class="muted" style="font-size:12px">Once a night, when someone you pick starts playing</span></span></label>
   ${pushPrefs.fol ? `<div class="follow-chips">${[...db.players].filter(p => p.id!==me).sort((a,b)=>a.name.localeCompare(b.name)).map(p => `<button class="${pushPrefs.follow.includes(p.id)?'on':''}" onclick="toggleFollow('${p.id}')">${pushPrefs.follow.includes(p.id)?'✓ ':''}${esc(p.name)}</button>`).join('')}</div>` : ''}`;
@@ -1438,13 +1535,13 @@ function toggleFollow(id){
   const f = new Set(pushPrefs.follow); f.has(id) ? f.delete(id) : f.add(id);
   pushPrefs.follow = [...f]; savePrefs(); renderNotify();
 }
-function readPrefs(){ return {...pushPrefs, pos: !!($('#prefPos') && $('#prefPos').checked), live: !!($('#prefLive') && $('#prefLive').checked), fol: !!($('#prefFol') && $('#prefFol').checked)}; }
-const anyPref = p => p.pos || p.live || (p.fol && p.follow.length);
+function readPrefs(){ return {...pushPrefs, pos: !!($('#prefPos') && $('#prefPos').checked), live: !!($('#prefLive') && $('#prefLive').checked), fol: !!($('#prefFol') && $('#prefFol').checked), awards: !!($('#prefAw') && $('#prefAw').checked)}; }
+const anyPref = p => p.pos || p.live || p.awards || (p.fol && p.follow.length);
 function savePrefs(){
   try { localStorage.setItem('kandyPool.pushPrefs', JSON.stringify(pushPrefs)); } catch(e){}
   if (!pushOn) return;
   let token = null; try { token = localStorage.getItem('kandyPool.pushToken'); } catch(e){}
-  if (token && connected) fs.setDoc(fs.doc(fsdb,'pushTokens',token), {token, player: me, uid: myUid, pos: pushPrefs.pos, live: pushPrefs.live, follow: pushPrefs.fol ? pushPrefs.follow : []}, {merge: true}).then(() => toast('Saved')).catch(fail);
+  if (token && connected) fs.setDoc(fs.doc(fsdb,'pushTokens',token), {token, player: me, uid: myUid, pos: pushPrefs.pos, live: pushPrefs.live, awards: pushPrefs.awards !== false, follow: pushPrefs.fol ? pushPrefs.follow : []}, {merge: true}).then(() => toast('Saved')).catch(fail);
 }
 function prefChanged(){
   const was = pushPrefs.fol; pushPrefs = readPrefs(); savePrefs();
@@ -1484,7 +1581,7 @@ async function enablePush(){
     if (!token) throw new Error('no token');
     pushPrefs = readPrefs(); try { localStorage.setItem('kandyPool.pushPrefs', JSON.stringify(pushPrefs)); } catch(e){}
     if (!anyPref(pushPrefs)) return toast('Tick at least one option');
-    await fs.setDoc(fs.doc(fsdb,'pushTokens',token), {token, player: me, uid: myUid, since: today(), pos: pushPrefs.pos, live: pushPrefs.live, follow: pushPrefs.fol ? pushPrefs.follow : []}, {merge: true});
+    await fs.setDoc(fs.doc(fsdb,'pushTokens',token), {token, player: me, uid: myUid, since: today(), pos: pushPrefs.pos, live: pushPrefs.live, awards: pushPrefs.awards !== false, follow: pushPrefs.fol ? pushPrefs.follow : []}, {merge: true});
     try { localStorage.setItem('kandyPool.pushToken', token); } catch(e){}
     pushOn = true; toast('Notifications on – a confirmation will arrive within 10–15 min'); renderNotify();
   } catch(e){ console.error(e); toast('Could not turn on notifications'); renderNotify(); }
@@ -1509,7 +1606,7 @@ function syncPushPlayer(){
 
 /* ---------- What's New (shown once per release) ---------- */
 const WHATS_NEW = {
-  version: '2026-12-13f',
+  version: '2026-12-13g',
   items: [
     ['🎱', '<b>8 Ball & 9 Ball leagues</b>: pick the game when you record a result. All games so far are 8 Ball.'],
     ['🧠', '<b>Elo skill rating</b>: rewards beating stronger players. Tap <b>Elo</b> on the table to sort by it.'],
@@ -1519,6 +1616,7 @@ const WHATS_NEW = {
     ['↩️', '<b>Undo</b>: saved the wrong result? Tap Undo within 10 seconds.'],
     ['🔔', '<b>Phone notifications</b>: when your table position changes, when pool\'s on at Kandy, or when players you follow are playing. Choose in the Data tab, or tap 🔔 Follow on a player.'],
     ['🏆', '<b>Kandy Cup</b>: knockout tournaments with live scores. Turn your phone sideways on the Cup tab for the full bracket.'],
+    ['🏅', '<b>Monthly awards</b>: Giant Killer, Upset of the Month, Hot Streak, Most Improved, Iron Man and Rookie. See them under the leaderboard.'],
     ['🍺', '<b>Monthly prize</b>: top of 8 Ball Singles (10+ games) wins a free bucket of Tiger Beer!'],
   ]
 };
