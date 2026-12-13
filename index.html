@@ -166,6 +166,50 @@
   .follow-chips button.on{background:var(--ink);color:var(--gold);border-color:var(--ink)}
   .opt{display:flex;gap:10px;align-items:flex-start;padding:8px 0;font-size:14px;line-height:1.4;cursor:pointer}
   .opt input{width:20px;height:20px;margin-top:1px;accent-color:var(--gold-d);flex:0 0 20px}
+  .tab{padding:12px 2px 10px!important;font-size:11px!important}
+  .cup-head{display:flex;align-items:flex-start;gap:10px;margin-bottom:10px}
+  .cup-head h2{margin:0}
+  .cup-meta{font-size:12px;color:var(--muted);margin-top:2px}
+  .mcard{background:#fff;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;overflow:hidden}
+  .mcard .mrow{display:flex;align-items:center;gap:8px;padding:10px 12px;font-size:15px}
+  .mcard .mrow+.mrow{border-top:1px solid var(--line)}
+  .mcard .mrow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mcard .mrow .sd{font-size:11px;color:var(--muted);width:22px}
+  .mcard .mrow .sc{font-family:Oswald;font-size:20px;min-width:22px;text-align:right}
+  .mcard .mrow.won{background:#fbf3d9;font-weight:700}
+  .mcard .mrow.lost{color:#a39a86}
+  .mcard .mfoot{display:flex;justify-content:space-between;align-items:center;padding:6px 12px;background:var(--cream);font-size:12px;color:var(--muted)}
+  .mcard .mfoot .live{font-weight:700}
+  .mcard.ready{border-color:var(--gold);box-shadow:0 0 0 2px #f3e3a8}
+  .bracket{display:flex;gap:18px;overflow-x:auto;padding:6px 2px 14px;min-height:calc(100vh - 150px)}
+  .bcol{display:flex;flex-direction:column;min-width:150px;flex:1}
+  .bcol h4{font-family:Oswald;text-transform:uppercase;letter-spacing:.05em;font-size:12px;color:var(--muted);text-align:center;margin-bottom:6px;height:16px}
+  .bbody{flex:1;display:flex;flex-direction:column;justify-content:space-around}
+  .bm{background:#fff;border:1px solid var(--line);border-radius:8px;margin:6px 0;position:relative;font-size:13px;cursor:pointer}
+  .bm .br{display:flex;justify-content:space-between;gap:6px;padding:5px 8px}
+  .bm .br+.br{border-top:1px solid var(--line)}
+  .bm .br.won{font-weight:700;background:#fbf3d9}
+  .bm .br.lost{color:#a39a86}
+  .bm .br b{font-family:Oswald;font-weight:500}
+  .bm::after{content:"";position:absolute;right:-10px;top:50%;width:10px;border-top:2px solid var(--line)}
+  .bcol:last-child .bm::after{display:none}
+  .champ{text-align:center;padding:14px;background:var(--ink);color:var(--gold);border-radius:12px;margin-bottom:12px;font-family:Oswald;letter-spacing:.04em;text-transform:uppercase}
+  .champ b{display:block;font-size:24px;color:#fff}
+  .landscape-hint{font-size:12px;color:var(--muted);text-align:center;margin:4px 0 10px}
+  body.cup-wide header{display:none}
+  body.cup-wide main{max-width:none;padding:8px 10px}
+  .score-big{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+  .score-big button{border:0;border-radius:14px;padding:16px 6px;background:var(--ink);color:#fff;font:inherit;cursor:pointer}
+  .score-big button .n{display:block;font-family:Oswald;font-size:44px;color:var(--gold);line-height:1}
+  .score-big button .p{display:block;font-weight:700;font-size:15px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .score-big button .t{display:block;font-size:11px;color:#a89f88;margin-top:2px}
+  .score-big button:disabled{opacity:.45}
+  .pick-list{max-height:260px;overflow-y:auto;border:1px solid var(--line);border-radius:10px;padding:4px 10px;margin-top:6px}
+  .pick-list label{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:15px;border-bottom:1px solid var(--line)}
+  .pick-list label:last-child{border-bottom:0}
+  .pick-list input{width:20px;height:20px;accent-color:var(--gold-d)}
+  .race-grid{display:grid;grid-template-columns:1fr 90px;gap:6px 10px;align-items:center;margin-top:6px;font-size:14px}
+  .race-grid input{padding:8px;text-align:center}
   .hint{font-size:13px;color:var(--muted);margin-top:4px}
 </style>
 </head>
@@ -248,6 +292,9 @@
   <section id="profile" class="screen"></section>
 
   <!-- SETTINGS -->
+  <!-- KANDY CUP -->
+  <section id="cup" class="screen"><div id="cupView"></div></section>
+
   <!-- JOIN -->
   <section id="join" class="screen">
     <h2>Join the League</h2>
@@ -285,6 +332,7 @@
   <button class="tab active" data-go="board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 21V11M16 21V7M12 21V3M4 21h16"/></svg>Leaders</button>
   <button class="tab" data-go="record"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><text x="12" y="14.5" font-size="6" text-anchor="middle" fill="currentColor" stroke="none">8</text></svg>Record</button>
   <button class="tab" data-go="players"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11h6M20 8v6"/></svg>Players</button>
+  <button class="tab" data-go="cup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 14v4M8 21h8M9 18h6"/></svg>Cup</button>
   <button class="tab" data-go="join"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v1M14 20h1M17 17h4v4h-4"/></svg>Join</button>
   <button class="tab" data-go="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Data</button>
 </nav>
@@ -391,7 +439,7 @@ function go(screen){
 document.querySelectorAll('.tab').forEach(t => t.onclick = () => go(t.dataset.go));
 
 /* ---------- Render ---------- */
-function render(){ renderBoard(); renderPick(); renderRecent(); renderPlayers(); renderAdmin(); renderNotify(); if (!SHARED) schedulePosCheck(); }
+function render(){ renderBoard(); renderPick(); renderRecent(); renderPlayers(); renderAdmin(); renderNotify(); renderCup(); if (!SHARED) schedulePosCheck(); }
 
 let period = 'week'; // always opens on this week
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -663,6 +711,7 @@ function showProfile(id, keepScroll){
       ${eloOf(id) !== null ? `<div class="muted" style="margin-top:6px">Elo rating: <b style="color:var(--ink)">${eloOf(id)}</b> <button class="info" onclick="showEloInfo()">What is Elo?</button></div>` : ''}
       ${last10.length ? `<label>Last ${last10.length} games</label><div class="form-dots">${last10.map(r=>`<span class="dot ${r}">${r}</span>`).join('')}</div>` : ''}
       ${titlesFor(id) ? `<div style="margin-top:10px;font-weight:600">🏆 Monthly titles: ${titlesFor(id)}</div>` : ''}
+      ${cupWins(id) ? `<div style="margin-top:6px;font-weight:600">🏆 Kandy Cup wins: ${cupWins(id)}</div>` : ''}
       <div class="muted" style="margin-top:10px">Registered ${fmtDate(p.joined)}</div>
     </div>
     ${d.games ? `<label style="margin-top:0">${GAME_LABEL[boardGame]} Doubles</label>
@@ -907,6 +956,230 @@ async function deleteDocs(refs){
   for (let i = 0; i < refs.length; i += 400){
     const b = fs.writeBatch(fsdb); refs.slice(i, i+400).forEach(r => b.delete(r)); await b.commit();
   }
+}
+
+/* ================= KANDY CUP (knockout tournaments) ================= */
+// Stored in the "cups" collection, separate from league games. Admins create, seed (by Elo) and score.
+let cups = [];
+let cupSel = null, cupRound = null, cupSetup = null;
+try { if (!SHARED) cups = JSON.parse(localStorage.getItem('kandyPool.cups') || '[]'); } catch(e){}
+
+function seedOrder(size){ let o = [1]; while (o.length < size){ const n = o.length*2; o = o.flatMap(x => [x, n+1-x]); } return o; }
+function roundName(r, R){ const left = R - r; return left===1 ? 'Final' : left===2 ? 'Semi-finals' : left===3 ? 'Quarter-finals' : `Round of ${2**left}`; }
+function defaultRaces(R){ return Array.from({length:R}, (_, r) => { const left = R - r; return left===1 ? 4 : left===2 ? 3 : 2; }); }
+
+// Works out the whole bracket from the seeds + frame scores. undefined = not decided yet, null = bye.
+function bracket(cup){
+  const n = cup.seeds.length, size = 2 ** Math.ceil(Math.log2(Math.max(2, n))), R = Math.log2(size), order = seedOrder(size);
+  const rounds = [];
+  for (let r = 0; r < R; r++){
+    const list = [];
+    for (let m = 0; m < size / 2 ** (r+1); m++){
+      let a, b;
+      if (r === 0){ a = cup.seeds[order[2*m]-1] ?? null; b = cup.seeds[order[2*m+1]-1] ?? null; }
+      else { a = rounds[r-1][2*m].winner; b = rounds[r-1][2*m+1].winner; }
+      const key = `${r}-${m}`, [sa, sb] = (cup.scores && cup.scores[key]) || [0, 0], race = (cup.races || [])[r] || 2;
+      let winner, bye = false;
+      if (a === null && b !== undefined){ winner = b; bye = true; }
+      else if (b === null && a !== undefined){ winner = a; bye = true; }
+      else if (a && b){ if (sa >= race) winner = a; else if (sb >= race) winner = b; }
+      const seedOf = id => id ? cup.seeds.indexOf(id) + 1 : null;
+      list.push({r, m, key, a, b, sa, sb, race, winner, bye, seedA: seedOf(a), seedB: seedOf(b), ready: !!(a && b && winner === undefined)});
+    }
+    rounds.push(list);
+  }
+  const final = rounds[R-1][0];
+  return {rounds, R, size, champion: final.winner, runnerUp: final.winner ? (final.winner === final.a ? final.b : final.a) : undefined};
+}
+const cupWins = id => cups.filter(c => c.status === 'done' && c.champion === id).length;
+const cupName = id => (db.players.find(p => p.id===id) || {name: '?'}).name;
+
+async function saveCup(cup){
+  const {id, ...data} = cup;
+  if (SHARED){ await fs.setDoc(fs.doc(fsdb, 'cups', id), data); }
+  else { const i = cups.findIndex(c => c.id===id); i >= 0 ? cups[i] = cup : cups.push(cup); try { localStorage.setItem('kandyPool.cups', JSON.stringify(cups)); } catch(e){} renderCup(); }
+}
+
+function renderCup(){
+  const el = $('#cupView'); if (!el) return;
+  document.body.classList.toggle('cup-wide', !!($('#cup.active') && isWide()));
+  if (cupSetup) return renderCupSetup();
+  const sorted = [...cups].sort((a,b) => (b.created||0) - (a.created||0));
+  const cup = sorted.find(c => c.id===cupSel) || sorted.find(c => c.status==='live') || sorted[0];
+  const done = sorted.filter(c => c.status==='done');
+  const adminBtn = isAdmin ? `<button class="btn gold small" onclick="startCupSetup()">＋ New Cup</button>` : '';
+  if (!cup){
+    el.innerHTML = `<div class="cup-head"><h2 style="flex:1">Kandy Cup</h2>${adminBtn}</div>
+      <div class="card empty">No Kandy Cup yet.${isAdmin ? '' : '<br><span style="font-size:13px">Admins can create one from here (unlock admin in the Data tab).</span>'}</div>`;
+    return;
+  }
+  const B = bracket(cup);
+  const wide = isWide();
+  if (cupRound === null || cupRound >= B.R || cupSel !== cup.id){ cupSel = cup.id; const firstOpen = B.rounds.findIndex(rd => rd.some(m => m.winner === undefined)); cupRound = firstOpen < 0 ? B.R-1 : firstOpen; }
+  const head = `<div class="cup-head"><div style="flex:1"><h2>${esc(cup.name)}</h2><div class="cup-meta">${GAME_LABEL[cup.game||'8']} · ${cup.seeds.length} players · ${fmtDate(cup.date)} · ${cup.status==='done' ? 'Finished' : '<b class="live">● Live</b>'}</div></div>${adminBtn}</div>`;
+  const champ = B.champion ? `<div class="champ">🏆 Kandy Cup Champion<b>${esc(cupName(B.champion))}</b><span style="font-size:12px;color:#a89f88">Runner-up: ${esc(cupName(B.runnerUp))}</span></div>` : '';
+  const others = sorted.length > 1 ? `<label style="margin-top:14px">Other Cups</label><select onchange="cupSel=this.value;cupRound=null;renderCup()">${sorted.map(c => `<option value="${c.id}" ${c.id===cup.id?'selected':''}>${esc(c.name)} · ${fmtDate(c.date)}</option>`).join('')}</select>` : '';
+  const honour = done.length ? `<h2 style="margin-top:18px">Roll of Honour</h2><div class="card">${done.map(c => `<div class="list-item"><div><b>🏆 ${esc(cupName(c.champion))}</b><div class="muted">${esc(c.name)} · ${fmtDate(c.date)} · runner-up ${esc(cupName(c.runnerUp))}</div></div></div>`).join('')}</div>` : '';
+  const admin = isAdmin ? `<div class="row" style="margin-top:10px"><button class="btn ghost small" onclick="editRaces('${cup.id}')">⚙︎ Races per round</button><button class="btn ghost small" style="color:var(--loss)" onclick="deleteCup('${cup.id}')">Delete Cup</button></div>` : '';
+
+  if (wide){
+    el.innerHTML = `<div class="cup-head"><div style="flex:1"><h2>${esc(cup.name)}</h2><div class="cup-meta">${GAME_LABEL[cup.game||'8']} · ${fmtDate(cup.date)}${B.champion ? ` · 🏆 ${esc(cupName(B.champion))}` : ''}</div></div>
+      <button class="btn ghost small" onclick="cupFullscreen()">⛶ Full screen</button></div>
+      <div class="bracket">${B.rounds.map((rd, r) => `<div class="bcol"><h4>${roundName(r, B.R)} · race to ${rd[0].race}</h4><div class="bbody">${rd.map(m => bracketBox(cup, m)).join('')}</div></div>`).join('')}</div>`;
+    return;
+  }
+  el.innerHTML = head + champ +
+    `<div class="seg" style="margin-bottom:10px">${B.rounds.map((rd, r) => `<button class="${r===cupRound?'on':''}" onclick="cupRound=${r};renderCup()">${roundName(r, B.R).replace('Quarter-finals','QF').replace('Semi-finals','SF').replace('Round of ','R')}</button>`).join('')}</div>
+    <div class="muted" style="font-size:12px;margin-bottom:8px">${roundName(cupRound, B.R)} · race to ${B.rounds[cupRound][0].race}${isAdmin && cup.status!=='done' ? ' · tap a match to score it' : ''}</div>
+    ${B.rounds[cupRound].map(m => matchCard(cup, m)).join('')}
+    <div class="landscape-hint">↻ Turn your phone sideways to see the full knockout chart</div>
+    ${admin}${others}${honour}`;
+}
+function isWide(){ return window.innerWidth > window.innerHeight && window.innerWidth >= 560; }
+window.addEventListener('resize', () => { if ($('#cup.active')) renderCup(); else document.body.classList.remove('cup-wide'); });
+function cupFullscreen(){ const d = document.documentElement; (d.requestFullscreen ? d.requestFullscreen() : Promise.reject()).catch(() => toast('Full screen not available here')); }
+
+function playerLine(id, seed, score, cls, showScore){
+  if (id === null) return `<div class="mrow lost"><span class="sd"></span><span class="nm" style="font-style:italic">bye</span><span class="sc"></span></div>`;
+  if (id === undefined) return `<div class="mrow lost"><span class="sd"></span><span class="nm">To be decided</span><span class="sc"></span></div>`;
+  return `<div class="mrow ${cls}"><span class="sd">${seed}</span><span class="nm">${esc(cupName(id))}${id===me?' <span class="muted">(you)</span>':''}</span><span class="sc">${showScore ? score : ''}</span></div>`;
+}
+function matchCard(cup, m){
+  const decided = m.winner !== undefined, show = !m.bye && m.a && m.b;
+  const cA = decided ? (m.winner===m.a ? 'won' : 'lost') : '', cB = decided ? (m.winner===m.b ? 'won' : 'lost') : '';
+  const status = m.bye ? 'Bye' : decided ? 'Finished' : m.ready ? (m.sa || m.sb ? '<span class="live">● In play</span>' : '<span class="live">Ready to play</span>') : 'Waiting';
+  const tap = isAdmin && show && cup.status!=='done' ? `onclick="openCupMatch('${cup.id}','${m.key}')" style="cursor:pointer"` : '';
+  return `<div class="mcard ${m.ready ? 'ready' : ''}" ${tap}>${playerLine(m.a, m.seedA, m.sa, cA, show)}${playerLine(m.b, m.seedB, m.sb, cB, show)}<div class="mfoot"><span>${status}</span><span>Race to ${m.race}</span></div></div>`;
+}
+function bracketBox(cup, m){
+  const line = (id, seed, sc) => {
+    if (id === null) return `<div class="br lost"><span><i>bye</i></span></div>`;
+    if (id === undefined) return `<div class="br lost"><span>—</span></div>`;
+    const cls = m.winner === undefined ? '' : m.winner === id ? 'won' : 'lost';
+    return `<div class="br ${cls}"><span>${seed ? `<span class="muted" style="font-size:10px">${seed}</span> ` : ''}${esc(cupName(id))}</span><b>${m.bye ? '' : (m.a && m.b ? sc : '')}</b></div>`;
+  };
+  const tap = isAdmin && m.a && m.b && !m.bye && cup.status!=='done' ? `onclick="openCupMatch('${cup.id}','${m.key}')"` : '';
+  return `<div class="bm" ${tap}>${line(m.a, m.seedA, m.sa)}${line(m.b, m.seedB, m.sb)}</div>`;
+}
+
+// ---- live frame scoring (admin) ----
+function openCupMatch(cupId, key){
+  const cup = cups.find(c => c.id===cupId); if (!cup) return;
+  const B = bracket(cup), [r, mi] = key.split('-').map(Number), m = B.rounds[r][mi];
+  const next = r+1 < B.R ? B.rounds[r+1][Math.floor(mi/2)] : null;
+  const locked = next && (next.sa || next.sb);
+  const done = m.winner !== undefined;
+  $('#editSheet').innerHTML = `<h3>${roundName(r, B.R)} · race to ${m.race}</h3>
+    <div class="score-big">
+      <button ${done||locked?'disabled':''} onclick="cupFrame('${cupId}','${key}',0,1)"><span class="n">${m.sa}</span><span class="p">${esc(cupName(m.a))}</span><span class="t">tap to add a frame</span></button>
+      <button ${done||locked?'disabled':''} onclick="cupFrame('${cupId}','${key}',1,1)"><span class="n">${m.sb}</span><span class="p">${esc(cupName(m.b))}</span><span class="t">tap to add a frame</span></button>
+    </div>
+    ${done ? `<p style="text-align:center;font-weight:700">🏆 ${esc(cupName(m.winner))} wins ${Math.max(m.sa,m.sb)}–${Math.min(m.sa,m.sb)}</p>` : ''}
+    ${locked ? '<p class="muted" style="font-size:13px;text-align:center">The next round match has started, so this result is locked.</p>' : `
+    <div class="row"><button class="btn ghost small" ${m.sa?'':'disabled'} onclick="cupFrame('${cupId}','${key}',0,-1)">− ${esc(cupName(m.a))}</button><button class="btn ghost small" ${m.sb?'':'disabled'} onclick="cupFrame('${cupId}','${key}',1,-1)">− ${esc(cupName(m.b))}</button></div>`}
+    <button class="btn" style="margin-top:12px" onclick="$('#editModal').classList.remove('show')">Close</button>`;
+  $('#editModal').classList.add('show');
+}
+async function cupFrame(cupId, key, side, delta){
+  const cup = cups.find(c => c.id===cupId); if (!cup) return;
+  const scores = {...(cup.scores || {})}, cur = [...(scores[key] || [0, 0])];
+  cur[side] = Math.max(0, cur[side] + delta); scores[key] = cur;
+  const upd = {...cup, scores};
+  const B = bracket(upd);
+  upd.status = B.champion ? 'done' : 'live';
+  if (B.champion){ upd.champion = B.champion; upd.runnerUp = B.runnerUp; } else { delete upd.champion; delete upd.runnerUp; }
+  const i = cups.findIndex(c => c.id===cupId); cups[i] = upd;   // optimistic
+  openCupMatch(cupId, key); renderCup();
+  const [r, mi] = key.split('-').map(Number), m = B.rounds[r][mi];
+  if (delta > 0 && m.winner !== undefined) toast(B.champion ? `🏆 ${cupName(B.champion)} wins the ${cup.name}!` : `${cupName(m.winner)} goes through`);
+  try { await saveCup(upd); } catch(e){ fail(e); }
+}
+
+// ---- races per round (admin) ----
+function editRaces(cupId){
+  const cup = cups.find(c => c.id===cupId); if (!cup) return;
+  const B = bracket(cup);
+  $('#editSheet').innerHTML = `<h3>Races per round</h3><p class="muted" style="font-size:13px">First to this many frames wins the match.</p>
+    <div class="race-grid">${B.rounds.map((rd, r) => `<span>${roundName(r, B.R)}</span><input type="number" min="1" max="15" id="race_${r}" value="${rd[0].race}">`).join('')}</div>
+    <div class="row" style="margin-top:12px"><button class="btn ghost" onclick="$('#editModal').classList.remove('show')">Cancel</button><button class="btn gold" onclick="saveRaces('${cupId}', ${B.R})">Save</button></div>`;
+  $('#editModal').classList.add('show');
+}
+async function saveRaces(cupId, R){
+  const cup = cups.find(c => c.id===cupId); if (!cup) return;
+  const races = Array.from({length:R}, (_, r) => Math.max(1, Math.min(15, parseInt($('#race_'+r).value) || 2)));
+  const upd = {...cup, races}, B = bracket(upd);
+  upd.status = B.champion ? 'done' : 'live';
+  if (B.champion){ upd.champion = B.champion; upd.runnerUp = B.runnerUp; } else { delete upd.champion; delete upd.runnerUp; }
+  $('#editModal').classList.remove('show');
+  try { await saveCup(upd); toast('Races updated'); } catch(e){ fail(e); }
+}
+async function deleteCup(cupId){
+  const cup = cups.find(c => c.id===cupId); if (!cup) return;
+  if (!confirm(`Delete "${cup.name}" and all its results? This cannot be undone.`)) return;
+  try {
+    if (SHARED) await fs.deleteDoc(fs.doc(fsdb, 'cups', cupId));
+    else { cups = cups.filter(c => c.id!==cupId); localStorage.setItem('kandyPool.cups', JSON.stringify(cups)); }
+    cupSel = null; cupRound = null; toast('Cup deleted'); renderCup();
+  } catch(e){ fail(e); }
+}
+
+// ---- create a cup (admin) ----
+function startCupSetup(){
+  const n = cups.length + 1;
+  cupSetup = {name: `Kandy Cup #${n}`, game: '8', picked: [], races: null, q: ''};
+  renderCup(); window.scrollTo(0,0);
+}
+function cupSeeds(){
+  const g = cupSetup.game;
+  return [...cupSetup.picked].sort((a,b) => (eloOf(b, g) ?? -1) - (eloOf(a, g) ?? -1) || cupName(a).localeCompare(cupName(b)));
+}
+function renderCupSetup(){
+  const S = cupSetup, n = S.picked.length;
+  const R = n >= 2 ? Math.ceil(Math.log2(n)) : 0, size = 2 ** R;
+  if (!S.races || S.races.length !== R) S.races = defaultRaces(R);
+  const players = [...db.players].sort((a,b) => a.name.localeCompare(b.name)).filter(p => !S.q || p.name.toLowerCase().includes(S.q.toLowerCase()));
+  const seeds = cupSeeds();
+  $('#cupView').innerHTML = `<button class="back" onclick="cupSetup=null;renderCup()">‹ Cancel</button><h2>New Kandy Cup</h2>
+    <div class="card">
+      <label style="margin-top:0">Name</label><input id="cs_name" value="${esc(S.name)}" oninput="cupSetup.name=this.value">
+      <label>Game</label><div class="seg game">${['8','9'].map(g => `<button class="${S.game===g?'on':''}" onclick="cupSetup.game='${g}';renderCupSetup()">${GAME_LABEL[g]}</button>`).join('')}</div>
+      <label>Players <span class="muted">(${n} picked)</span></label>
+      <input placeholder="Search players…" value="${esc(S.q)}" oninput="cupSetup.q=this.value;renderCupSetup();setTimeout(()=>{const i=document.querySelector('#cs_q');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},0)" id="cs_q">
+      <div class="pick-list">${players.map(p => `<label><input type="checkbox" ${S.picked.includes(p.id)?'checked':''} onchange="toggleCupPlayer('${p.id}')"> ${esc(p.name)}${eloOf(p.id, S.game)!==null ? ` <span class="muted" style="font-size:12px;margin-left:auto">${eloOf(p.id, S.game)}</span>` : ''}</label>`).join('') || '<p class="muted" style="padding:8px 0">No matches</p>'}</div>
+      <div class="row" style="margin-top:8px"><input id="cs_new" placeholder="New player's name" maxlength="30"><button class="btn ghost small" style="flex:0 0 auto" onclick="cupAddNew()">＋ Add new player</button></div>
+    </div>
+    ${n >= 2 ? `<div class="card"><label style="margin-top:0">Race to (frames to win) per round</label>
+      <div class="race-grid">${S.races.map((v, r) => `<span>${roundName(r, R)}</span><input type="number" min="1" max="15" value="${v}" onchange="cupSetup.races[${r}]=Math.max(1,parseInt(this.value)||2)">`).join('')}</div>
+      <p class="muted" style="font-size:12px;margin-top:8px">${size - n ? `${size - n} bye${size-n===1?'':'s'} for the top seed${size-n===1?'':'s'}. ` : ''}Seeded by ${GAME_LABEL[S.game]} Elo rating.</p></div>
+    <div class="card"><label style="margin-top:0">Seeding preview</label>${seeds.map((id, i) => `<div class="list-item"><span><span class="muted" style="display:inline-block;width:24px">${i+1}</span>${esc(cupName(id))}</span><span class="muted" style="font-size:12px">${eloOf(id, S.game) ?? 'unrated'}</span></div>`).join('')}</div>
+    <button class="btn gold" onclick="createCup()">Draw Bracket & Start</button>` : '<p class="muted" style="text-align:center">Pick at least 2 players.</p>'}`;
+}
+function toggleCupPlayer(id){ const s = new Set(cupSetup.picked); s.has(id) ? s.delete(id) : s.add(id); cupSetup.picked = [...s]; renderCupSetup(); }
+async function cupAddNew(){
+  const name = ($('#cs_new').value || '').trim().replace(/\s+/g,' ');
+  if (!name) return toast('Enter a name');
+  if (db.players.some(p => p.name.toLowerCase()===name.toLowerCase())) return toast('That name already exists – tick them in the list');
+  try {
+    let id;
+    if (SHARED){
+      id = slug(name); let ref = fs.doc(fsdb,'players',id);
+      if ((await fs.getDoc(ref)).exists()){ id = id + '-' + uid().slice(-4); ref = fs.doc(fsdb,'players',id); }
+      await fs.setDoc(ref, {name, nameLower:name.toLowerCase(), joined:today(), uid:myUid});
+      if (!db.players.some(p => p.id===id)) db.players.push({id, name, joined: today(), uid: myUid});
+    } else { id = uid(); db.players.push({id, name, joined: today()}); save(); }
+    cupSetup.picked.push(id); toast(`${name} added`); renderCupSetup();
+  } catch(e){ fail(e); }
+}
+async function createCup(){
+  const S = cupSetup; if (S.picked.length < 2) return;
+  const seeds = cupSeeds(), id = SHARED ? fs.doc(fs.collection(fsdb,'cups')).id : uid();
+  const cup = {id, name: (S.name || 'Kandy Cup').trim(), game: S.game, date: today(), created: Date.now(), status: 'live', seeds, races: S.races, scores: {}, by: myUid || 'local'};
+  if (!confirm(`Start ${cup.name} with ${seeds.length} players? The bracket is drawn by Elo now.`)) return;
+  try {
+    await saveCup(cup);
+    if (SHARED && !cups.some(c => c.id===id)) cups.push(cup);
+    cupSetup = null; cupSel = id; cupRound = 0; toast('Bracket drawn – good luck!'); renderCup();
+  } catch(e){ fail(e); }
 }
 
 /* ---------- Edit a game (admin) ---------- */
@@ -1177,7 +1450,7 @@ function syncPushPlayer(){
 
 /* ---------- What's New (shown once per release) ---------- */
 const WHATS_NEW = {
-  version: '2026-12-13e',
+  version: '2026-12-13f',
   items: [
     ['🎱', '<b>8 Ball & 9 Ball leagues</b>: pick the game when you record a result. All games so far are 8 Ball.'],
     ['🧠', '<b>Elo skill rating</b>: rewards beating stronger players. Tap <b>Elo</b> on the table to sort by it.'],
@@ -1186,6 +1459,7 @@ const WHATS_NEW = {
     ['⏳', '<b>Provisional players</b>: under 10 games? You\'re listed below the line with games to go.'],
     ['↩️', '<b>Undo</b>: saved the wrong result? Tap Undo within 10 seconds.'],
     ['🔔', '<b>Phone notifications</b>: when your table position changes, when pool\'s on at Kandy, or when players you follow are playing. Choose in the Data tab, or tap 🔔 Follow on a player.'],
+    ['🏆', '<b>Kandy Cup</b>: knockout tournaments with live scores. Turn your phone sideways on the Cup tab for the full bracket.'],
     ['🍺', '<b>Monthly prize</b>: top of 8 Ball Singles (10+ games) wins a free bucket of Tiger Beer!'],
   ]
 };
@@ -1222,6 +1496,7 @@ async function startShared(){
     renderAdmin();
     $('#syncStatus').innerHTML = '<span class="live">● Live</span> · shared league';
     fsM.onSnapshot(fsM.collection(fsdb,'players'), snap => { db.players = snap.docs.map(d => ({id:d.id, ...d.data()})); gotPlayers = true; refresh(); schedulePosCheck(); }, fail);
+    fsM.onSnapshot(fsM.collection(fsdb,'cups'), snap => { cups = snap.docs.map(d => ({id:d.id, ...d.data()})); renderCup(); }, e => console.warn('cups', e));
     fsM.onSnapshot(fsM.collection(fsdb,'matches'), snap => { db.matches = snap.docs.map(d => ({id:d.id, ...d.data()})); gotMatches = true; refresh(); schedulePosCheck(); }, fail);
   } catch(e){
     console.error(e);

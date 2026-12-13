@@ -114,6 +114,77 @@ def welcome_new(token, names):
             print("welcomed", t.get("player"))
 
 
+# ---- Kandy Cup (mirror of bracket() in index.html) ----
+def seed_order(size):
+    o = [1]
+    while len(o) < size:
+        n = len(o) * 2
+        o = [y for x in o for y in (x, n + 1 - x)]
+    return o
+
+
+def round_name(r, R):
+    left = R - r
+    return {1: "Final", 2: "semi-final", 3: "quarter-final"}.get(left, f"round of {2 ** left}")
+
+
+UNDECIDED = object()
+
+
+def bracket(cup):
+    import math
+    seeds = cup.get("seeds") or []
+    n = len(seeds)
+    size = 2 ** math.ceil(math.log2(max(2, n)))
+    R = int(math.log2(size))
+    order = seed_order(size)
+    rounds = []
+    for r in range(R):
+        lst = []
+        for m in range(size // 2 ** (r + 1)):
+            if r == 0:
+                a = seeds[order[2 * m] - 1] if order[2 * m] <= n else None
+                b = seeds[order[2 * m + 1] - 1] if order[2 * m + 1] <= n else None
+            else:
+                a, b = rounds[r - 1][2 * m]["winner"], rounds[r - 1][2 * m + 1]["winner"]
+            key = f"{r}-{m}"
+            sa, sb = ((cup.get("scores") or {}).get(key) or [0, 0])[:2]
+            race = (cup.get("races") or [])[r] if r < len(cup.get("races") or []) else 2
+            winner = UNDECIDED
+            if a is None and b is not UNDECIDED:
+                winner = b
+            elif b is None and a is not UNDECIDED:
+                winner = a
+            elif a not in (None, UNDECIDED) and b not in (None, UNDECIDED):
+                if sa >= race: winner = a
+                elif sb >= race: winner = b
+            ready = a not in (None, UNDECIDED) and b not in (None, UNDECIDED) and winner is UNDECIDED
+            lst.append({"key": key, "r": r, "a": a, "b": b, "race": race, "winner": winner, "ready": ready})
+        rounds.append(lst)
+    return rounds, R
+
+
+def cup_ready_alerts(names):
+    """Return {player: message} for Kandy Cup matches that have become ready."""
+    out = {}
+    try:
+        cups = fetch_public("cups")
+    except Exception as e:   # e.g. rules not published yet
+        print("::warning::could not read cups:", e)
+        cups = []
+    for cup in cups:
+        if cup.get("status") != "live":
+            continue
+        rounds, R = bracket(cup)
+        for rd in rounds:
+            for m in rd:
+                if m["ready"]:
+                    for me_, opp in ((m["a"], m["b"]), (m["b"], m["a"])):
+                        out.setdefault(me_, []).append((f'{cup["id"]}:{m["key"]}',
+                            f"🏆 {cup.get('name', 'Kandy Cup')}: your {round_name(m['r'], R)} vs {names.get(opp, 'your opponent')} is ready (race to {m['race']}). Head to the table!"))
+    return out
+
+
 def main():
     now = datetime.datetime.now(KL) - datetime.timedelta(hours=DAY_START_HOUR)
     ym, month = f"{now:%Y-%m}", f"{now:%B}"
@@ -125,6 +196,7 @@ def main():
     names = {p["id"]: p.get("name", p["id"]) for p in players}
     order = standings(players, matches, ym)
     welcome_new(token, names)
+    cup_alerts = cup_ready_alerts(names)
 
     # previous state
     if DRY:
@@ -138,28 +210,48 @@ def main():
         prev = {"ym": f.get("ym", {}).get("stringValue"),
                 "order": [v.get("stringValue") for v in f.get("order", {}).get("arrayValue", {}).get("values", [])],
                 "liveDay": f.get("liveDay", {}).get("stringValue"),
-                "seen": [v.get("stringValue") for v in f.get("seen", {}).get("arrayValue", {}).get("values", [])]}
+                "seen": [v.get("stringValue") for v in f.get("seen", {}).get("arrayValue", {}).get("values", [])],
+                "cupSent": [v.get("stringValue") for v in f.get("cupSent", {}).get("arrayValue", {}).get("values", [])]}
 
-    state = {"liveDay": prev.get("liveDay") or "", "seen": prev.get("seen") or []}
+    state = {"liveDay": prev.get("liveDay") or "", "seen": prev.get("seen") or [], "cupSent": prev.get("cupSent") or []}
 
     def save_state():
         if DRY:
-            json.dump({"ym": ym, "order": order, "liveDay": state["liveDay"], "seen": state["seen"]}, open("/tmp/notify_state.json", "w"))
+            json.dump({"ym": ym, "order": order, "liveDay": state["liveDay"], "seen": state["seen"], "cupSent": state["cupSent"]}, open("/tmp/notify_state.json", "w"))
         else:
             body = {"fields": {"ym": {"stringValue": ym},
                                "liveDay": {"stringValue": state["liveDay"]},
                                "seen": {"arrayValue": {"values": [{"stringValue": i} for i in state["seen"]]}},
+                               "cupSent": {"arrayValue": {"values": [{"stringValue": i} for i in state["cupSent"][-300:]]}},
                                "order": {"arrayValue": {"values": [{"stringValue": i} for i in order]}},
                                "updated": {"stringValue": datetime.datetime.now(KL).isoformat(timespec="seconds")}}}
             st, d = call(f"{BASE}/meta/notifyState", token, body, "PATCH")
             if st != 200:
                 raise SystemExit(f"save state failed: {st} {d}")
 
+    # Kandy Cup: "your match is ready" (sent once per player per match)
+    tokens = None
+    pending = {pid: [(k, msg) for k, msg in lst if f"{k}:{pid}" not in state["cupSent"]] for pid, lst in cup_alerts.items()}
+    pending = {pid: v for pid, v in pending.items() if v}
+    cup_changed = False
+    if pending:
+        tokens = [] if DRY else fetch_auth("pushTokens", token)
+        n = 0
+        for t in tokens:
+            for k, msg in pending.get(t.get("player"), []):
+                if send(token, t, msg, f"cup-{k}"):
+                    n += 1
+        for pid, lst in pending.items():
+            for k, msg in lst:
+                print("cup ready:", names.get(pid), "->", msg)
+                state["cupSent"].append(f"{k}:{pid}")
+        print(f"sent {n} cup alert(s)")
+        cup_changed = True
+
     # "Pool's on at Kandy": once per league night, when the first games appear
     day = f"{now:%Y-%m-%d}"
     tonight = [m for m in matches if match_date(m) == day]
-    live_sent = False
-    tokens = None
+    live_sent = cup_changed
     if tonight and state["liveDay"] != day:
         playing = []
         for m in sorted(tonight, key=lambda m: m.get("ts") or 0):
@@ -170,7 +262,8 @@ def main():
         who_txt = " and ".join(who) if len(who) <= 2 else f"{', '.join(who[:2])} and {len(who) - 2} other{'s' if len(who) > 3 else ''}"
         body = f"🎱 Pool's on at Kandy! {who_txt} {'is' if len(who) == 1 else 'are'} playing. Come down and get a game in."
         print("live alert:", body)
-        tokens = [] if DRY else fetch_auth("pushTokens", token)
+        if tokens is None:
+            tokens = [] if DRY else fetch_auth("pushTokens", token)
         n = 0
         for t in tokens:
             if t.get("live", True) is False or t.get("player") in playing:

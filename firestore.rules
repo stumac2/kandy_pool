@@ -39,6 +39,12 @@ service cloud.firestore {
       allow read: if false;
     }
 
+    // Kandy Cup tournaments: everyone can view, only admins create, score and edit
+    match /cups/{cupId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
     function pl(id) { return /databases/$(database)/documents/players/$(id); }
     function validSingles(d) {
       return !('d' in d) && d.w is string && d.l is string && d.w != d.l
