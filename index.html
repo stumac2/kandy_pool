@@ -116,6 +116,9 @@
   .seg.mode{background:#fff;border:1px solid var(--gold);padding:3px}
   .seg.mode button{color:var(--ink);font-size:13px;padding:6px 2px}
   .seg.mode button.on{background:var(--gold);color:var(--ink)}
+  .sortbar{display:flex;align-items:center;gap:8px;margin:0 0 8px}
+  .sortbar span{font-family:Oswald;text-transform:uppercase;letter-spacing:.05em;font-size:12px;color:var(--muted);white-space:nowrap}
+  .sortbar .seg{flex:1;margin:0}
   .seg-row{display:flex;gap:8px}
   .seg-row .seg{flex:1;margin-bottom:10px}
   th.sortable{cursor:pointer;user-select:none;white-space:nowrap}
@@ -194,6 +197,7 @@
       <button data-p="day">Today</button><button data-p="week">Week</button><button data-p="month">Month</button><button data-p="year">Year</button><button data-p="all">All Time</button>
     </div>
     <p class="muted" id="boardNote" style="text-align:center;margin:-2px 0 10px;font-size:12px"></p>
+    <div class="sortbar" id="sortBar"><span>Sort by</span><div class="seg game"><button data-s="pct" onclick="setSort('pct')">Win %</button><button data-s="elo" onclick="setSort('elo')">Elo rating</button></div></div>
     <div class="card" id="boardCard"></div>
     <div id="teamsWrap" style="display:none"><h2>Best Teams</h2><div class="card" id="teamsCard"></div></div>
     <div id="tonightWrap" style="display:none"><h2>Tonight</h2><div class="card" id="tonightCard"></div></div>
@@ -511,9 +515,11 @@ function renderBoard(){
   const prov = minApplies ? rows.filter(r => r.games < BOARD_MIN_GAMES).sort((a,b) => boardSort==='elo' && boardMode==='s' ? sortFn(a,b) : b.games-a.games || sortFn(a,b)) : [];
   const kind = `${GAME_LABEL[boardGame]} ${boardMode==='d'?'doubles':'singles'}`;
   const showElo = boardMode === 's';
+  $('#sortBar').style.display = showElo ? 'flex' : 'none';
+  document.querySelectorAll('#sortBar button').forEach(b => b.classList.toggle('on', b.dataset.s === boardSort));
   $('#boardNote').innerHTML = (minApplies
     ? `<b>Month, Year and All Time rankings need ${BOARD_MIN_GAMES}+ games.</b> Players with fewer are listed below the line as provisional.<br>`
-    : `Today and Week rank everyone who played.<br>`) + `${boardSort==='elo' && showElo ? 'Sorted by Elo rating.' : 'Ranked by win %, then wins.'} Tap <b>Win %</b> or <b>Elo</b> to sort. 🔥 = win streak.${showElo ? ' <button class="info" onclick="showEloInfo()">What is Elo?</button>' : ''}`;
+    : `Today and Week rank everyone who played.<br>`) + `${boardSort==='elo' && showElo ? 'Sorted by Elo rating.' : 'Ranked by win %, then wins.'} 🔥 = win streak.${showElo ? ' <button class="info" onclick="showEloInfo()">What is Elo?</button>' : ''}`;
   if (!db.players.length){ $('#boardCard').innerHTML = `<div class="empty">No players yet.<br><button class="btn small" style="margin-top:12px" onclick="go('players')">Register players</button></div>`; return; }
   if (!qual.length && !prov.length){ $('#boardCard').innerHTML = `<div class="empty">No ${kind} games played ${PERIOD_LABEL[period]} yet.</div>`; return; }
   const fire = r => { const st = statsFor(r.p.id, null, boardMode); return st.streak[0]==='W' && Number(st.streak.slice(1)) >= 3 ? ` <span class="fire">🔥${st.streak.slice(1)}</span>` : ''; };
