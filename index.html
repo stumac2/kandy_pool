@@ -1119,7 +1119,7 @@ async function enablePush(){
     if (!token) throw new Error('no token');
     await fs.setDoc(fs.doc(fsdb,'pushTokens',token), {token, player: me, uid: myUid, since: today()});
     try { localStorage.setItem('kandyPool.pushToken', token); } catch(e){}
-    pushOn = true; toast('Notifications on'); renderNotify();
+    pushOn = true; toast('Notifications on – a confirmation will arrive within 10–15 min'); renderNotify();
   } catch(e){ console.error(e); toast('Could not turn on notifications'); renderNotify(); }
 }
 async function disablePush(){

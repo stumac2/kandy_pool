@@ -5,7 +5,7 @@
 Needs the FIREBASE_SERVICE_ACCOUNT secret (service account JSON). Set DRY_RUN=1 to
 print what would be sent without credentials (reads public data, uses a local state file).
 """
-import json, os, sys, urllib.request, urllib.error, datetime
+import json, os, sys, urllib.request, urllib.error, urllib.parse, datetime
 sys.path.insert(0, os.path.dirname(__file__))
 from backup import fetch as fetch_public, match_date, KL, DAY_START_HOUR, MIN_GAMES
 
@@ -84,6 +84,36 @@ def message(pid, prev_order, order, names, month):
     return f"📉 You've dropped to {ordinal(new)} on the {month} table (was {ordinal(old)}).{tail}"
 
 
+def send(token, t, body, tag):
+    payload = {"message": {"token": t["token"],
+                           "data": {"title": "Kandy Pool League", "body": body, "url": APP_URL, "tag": tag},
+                           "webpush": {"headers": {"Urgency": "high", "TTL": "21600"}}}}
+    st, d = call(f"https://fcm.googleapis.com/v1/projects/{PROJECT}/messages:send", token, payload, "POST")
+    if st == 200:
+        return True
+    if st in (404, 400) or "UNREGISTERED" in json.dumps(d):
+        print("removing dead token for", t.get("player"), st)
+        call(f"{BASE}/pushTokens/{urllib.parse.quote(t['id'], safe='')}", token, None, "DELETE")
+    else:
+        print("send failed", st, d)
+    return False
+
+
+def welcome_new(token, names):
+    """Send a one-off confirmation to phones that just turned notifications on."""
+    if DRY:
+        return
+    for t in fetch_auth("pushTokens", token):
+        if t.get("welcomed"):
+            continue
+        name = names.get(t.get("player"), "")
+        if send(token, t, f"🎱 Notifications are on{(' for ' + name) if name else ''}! We'll tell you when your place on the monthly table changes.", "welcome"):
+            doc = urllib.parse.quote(t["id"], safe="")
+            call(f"{BASE}/pushTokens/{doc}?updateMask.fieldPaths=welcomed", token,
+                 {"fields": {"welcomed": {"booleanValue": True}}}, "PATCH")
+            print("welcomed", t.get("player"))
+
+
 def main():
     now = datetime.datetime.now(KL) - datetime.timedelta(hours=DAY_START_HOUR)
     ym, month = f"{now:%Y-%m}", f"{now:%B}"
@@ -92,6 +122,7 @@ def main():
     matches = fetch_public("matches")
     names = {p["id"]: p.get("name", p["id"]) for p in players}
     order = standings(players, matches, ym)
+    welcome_new(token, names)
 
     # previous state
     if DRY:
@@ -129,19 +160,8 @@ def main():
     sent = 0
     for t in tokens:
         body = msgs.get(t.get("player"))
-        if not body:
-            continue
-        payload = {"message": {"token": t["token"],
-                               "data": {"title": "Kandy Pool League", "body": body, "url": APP_URL, "tag": f"pos-{ym}"},
-                               "webpush": {"headers": {"Urgency": "high", "TTL": "21600"}}}}
-        st, d = call(f"https://fcm.googleapis.com/v1/projects/{PROJECT}/messages:send", token, payload, "POST")
-        if st == 200:
+        if body and send(token, t, body, f"pos-{ym}"):
             sent += 1
-        elif st in (404, 400) or "UNREGISTERED" in json.dumps(d):
-            print("removing dead token for", t.get("player"), st)
-            call(f"{BASE}/pushTokens/{urllib.parse.quote(t['id'], safe='')}", token, None, "DELETE")
-        else:
-            print("send failed", st, d)
     print(f"sent {sent} notification(s)")
     save_state()
 
