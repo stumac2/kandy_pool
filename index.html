@@ -920,9 +920,10 @@ async function mergePlayers(){
   if (SHARED){
     try {
       const ops = [...affected.filter(m => !clash.includes(m)).map(m => ['set', m]), ...clash.map(m => ['del', m])];
-      for (let i = 0; i < ops.length; i += 400){
+      // small batches: Firestore allows ~20 rule lookups per batch, each game update uses up to 5
+      for (let i = 0; i < ops.length; i += 3){
         const b = fs.writeBatch(fsdb);
-        ops.slice(i, i+400).forEach(([op, m]) => op==='set' ? b.set(fs.doc(fsdb,'matches',m.id), swap(m)) : b.delete(fs.doc(fsdb,'matches',m.id)));
+        ops.slice(i, i+3).forEach(([op, m]) => op==='set' ? b.set(fs.doc(fsdb,'matches',m.id), swap(m)) : b.delete(fs.doc(fsdb,'matches',m.id)));
         await b.commit();
       }
       await fs.deleteDoc(fs.doc(fsdb,'players',from));
