@@ -624,14 +624,17 @@ function awardsFor(ym){
 }
 function renderAwards(){
   const el = $('#awardsCard'); if (!el) return;
-  const months = monthList(), cur = today().slice(0,7);
-  if (!months.length){ el.innerHTML = '<div class="empty">No games yet.</div>'; return; }
+  const cur = today().slice(0,7), months = monthList().filter(ym => ym < cur);   // only finished months
+  const label = ym => { const [y, mo] = ym.split('-').map(Number); return new Date(y, mo-1, 1).toLocaleDateString(undefined, {month:'long', year:'numeric'}); };
+  const [cy, cm] = cur.split('-').map(Number), reveal = new Date(cy, cm, 1).toLocaleDateString(undefined, {day:'numeric', month:'long'});
+  const teaser = `<div class="award"><span class="ic">🔒</span><div><div class="tt">${label(cur)} awards</div><div class="dt">Announced from 4am on ${reveal}. Giant Killer, Upset of the Month, Hot Streak, Most Improved, Iron Man and Rookie of the Month: every game this month counts.</div></div></div>`;
+  if (!months.length){ el.innerHTML = teaser; return; }
   if (!awardMonth || !months.includes(awardMonth)) awardMonth = months[0];
   const A = awardsFor(awardMonth);
-  const label = ym => { const [y, mo] = ym.split('-').map(Number); return new Date(y, mo-1, 1).toLocaleDateString(undefined, {month:'long', year:'numeric'}); };
-  el.innerHTML = `${months.length > 1 ? `<select style="margin-bottom:8px" onchange="awardMonth=this.value;renderAwards()">${months.map(ym => `<option value="${ym}" ${ym===awardMonth?'selected':''}>${label(ym)}${ym===cur?' (live)':''}</option>`).join('')}</select>` : `<div class="muted" style="font-size:12px;margin-bottom:6px">${label(awardMonth)}${awardMonth===cur ? ' <span class="live-tag">LIVE</span>' : ''}</div>`}
-    ${AWARD_DEFS.map(([k, ic, t]) => { const a = A[k]; return `<div class="award"><span class="ic">${ic}</span><div style="flex:1;min-width:0"><div class="tt">${t}</div>${a ? `<div class="wn pname" onclick="showProfile('${a.id}')">${esc(db.players.some(p=>p.id===a.id) ? cupName(a.id) : (a.name||'?'))}${a.id===me?' <span class="muted">(you)</span>':''}</div><div class="dt">${esc(a.detail)}</div>` : '<div class="dt">No one yet</div>'}</div></div>`; }).join('')}
-    <p class="muted" style="font-size:11px;margin-top:8px">8 Ball Singles, except Iron Man (all games). ${awardMonth===cur ? 'Live: winners are locked in when the month ends.' : 'Locked in at month end.'}</p>`;
+  el.innerHTML = `${months.length > 1 ? `<select style="margin-bottom:8px" onchange="awardMonth=this.value;renderAwards()">${months.map(ym => `<option value="${ym}" ${ym===awardMonth?'selected':''}>${label(ym)}</option>`).join('')}</select>` : `<div class="muted" style="font-size:12px;margin-bottom:6px">${label(awardMonth)}</div>`}
+    ${AWARD_DEFS.map(([k, ic, t]) => { const a = A[k]; return `<div class="award"><span class="ic">${ic}</span><div style="flex:1;min-width:0"><div class="tt">${t}</div>${a ? `<div class="wn pname" onclick="showProfile('${a.id}')">${esc(db.players.some(p=>p.id===a.id) ? cupName(a.id) : (a.name||'?'))}${a.id===me?' <span class="muted">(you)</span>':''}</div><div class="dt">${esc(a.detail)}</div>` : '<div class="dt">Not awarded</div>'}</div></div>`; }).join('')}
+    <p class="muted" style="font-size:11px;margin-top:8px">8 Ball Singles, except Iron Man (all games).</p>
+    <div style="margin-top:6px">${teaser}</div>`;
 }
 function awardBadges(id){
   const cur = today().slice(0,7), list = [];
@@ -1616,7 +1619,7 @@ const WHATS_NEW = {
     ['↩️', '<b>Undo</b>: saved the wrong result? Tap Undo within 10 seconds.'],
     ['🔔', '<b>Phone notifications</b>: when your table position changes, when pool\'s on at Kandy, or when players you follow are playing. Choose in the Data tab, or tap 🔔 Follow on a player.'],
     ['🏆', '<b>Kandy Cup</b>: knockout tournaments with live scores. Turn your phone sideways on the Cup tab for the full bracket.'],
-    ['🏅', '<b>Monthly awards</b>: Giant Killer, Upset of the Month, Hot Streak, Most Improved, Iron Man and Rookie. See them under the leaderboard.'],
+    ['🏅', '<b>Monthly awards</b>: Giant Killer, Upset of the Month, Hot Streak, Most Improved, Iron Man and Rookie, announced on the 1st of each month.'],
     ['🍺', '<b>Monthly prize</b>: top of 8 Ball Singles (10+ games) wins a free bucket of Tiger Beer!'],
   ]
 };
