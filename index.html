@@ -397,6 +397,8 @@ const today = () => ymdOf(leagueNow());
 // if someone picked a different date, respect that.
 const matchDate = m => (m.ts && m.date === ymdOf(new Date(m.ts))) || (m.ts && m.date === ymdOf(leagueNow(m.ts))) ? ymdOf(leagueNow(m.ts)) : m.date;
 const fmtDate = d => new Date(d + 'T00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
+// Time the game was recorded (hidden if someone back-dated it to a different day)
+const matchTime = m => m.ts && matchDate(m) === ymdOf(leagueNow(m.ts)) ? ' · ' + new Date(m.ts).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'}) : '';
 const pct = (w,g) => g ? (w/g*100).toFixed(0) + '%' : '–';
 
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),1800); }
@@ -754,10 +756,10 @@ function matchRow(m, perspective){
     const won = wonBy(m, perspective);
     const mine = won ? winIds(m) : loseIds(m), opp = won ? loseIds(m) : winIds(m);
     const partner = mine.filter(x => x!==perspective);
-    return `<div class="list-item"><div><span class="badge ${won?'w':'l'}">${won?'WIN':'LOSS'}</span> ${isD(m) ? `with ${team(partner)} ` : ''}vs ${team(opp)}<div class="muted">${GAME_LABEL[gameOf(m)]}${isD(m)?' Doubles':''} · ${fmtDate(matchDate(m))}</div></div><div style="display:flex">${del}</div></div>`;
+    return `<div class="list-item"><div><span class="badge ${won?'w':'l'}">${won?'WIN':'LOSS'}</span> ${isD(m) ? `with ${team(partner)} ` : ''}vs ${team(opp)}<div class="muted">${GAME_LABEL[gameOf(m)]}${isD(m)?' Doubles':''} · ${fmtDate(matchDate(m))}${matchTime(m)}</div></div><div style="display:flex">${del}</div></div>`;
   }
-  if (isD(m)) return `<div class="list-item"><div>${team(winIds(m))} <span class="badge w">beat</span> ${team(loseIds(m))}<div class="muted">${GAME_LABEL[gameOf(m)]} Doubles · ${fmtDate(matchDate(m))}</div></div><div style="display:flex">${del}</div></div>`;
-  return `<div class="list-item"><div><span class="pname" onclick="showProfile('${m.w}')">${esc(pName(m.w))}</span> <span class="badge w">beat</span> <span class="pname" onclick="showProfile('${m.l}')">${esc(pName(m.l))}</span><div class="muted">${GAME_LABEL[gameOf(m)]} · ${fmtDate(matchDate(m))}</div></div><div style="display:flex">${del}</div></div>`;
+  if (isD(m)) return `<div class="list-item"><div>${team(winIds(m))} <span class="badge w">beat</span> ${team(loseIds(m))}<div class="muted">${GAME_LABEL[gameOf(m)]} Doubles · ${fmtDate(matchDate(m))}${matchTime(m)}</div></div><div style="display:flex">${del}</div></div>`;
+  return `<div class="list-item"><div><span class="pname" onclick="showProfile('${m.w}')">${esc(pName(m.w))}</span> <span class="badge w">beat</span> <span class="pname" onclick="showProfile('${m.l}')">${esc(pName(m.l))}</span><div class="muted">${GAME_LABEL[gameOf(m)]} · ${fmtDate(matchDate(m))}${matchTime(m)}</div></div><div style="display:flex">${del}</div></div>`;
 }
 
 function renderRecent(){
