@@ -221,6 +221,9 @@
   .award .dt{font-size:12px;color:var(--muted)}
   .badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
   .badges span{background:#fbf3d9;border:1px solid #ecd9a0;border-radius:14px;padding:3px 9px;font-size:12px;font-weight:600}
+  .elo-chg{font-size:12px;font-weight:600;margin-top:2px}
+  .elo-chg.up{color:var(--win)}
+  .elo-chg.dn{color:var(--loss)}
   .hint{font-size:13px;color:var(--muted);margin-top:4px}
 </style>
 </head>
@@ -565,14 +568,14 @@ const AWARD_DEFS = [
   ['giant', '🗡️', 'Giant Killer'], ['upset', '😱', 'Upset of the Month'], ['streak', '🔥', 'Hot Streak'],
   ['improved', '📈', 'Most Improved'], ['iron', '🎱', 'Iron Man'], ['rookie', '🌟', 'Rookie of the Month']];
 let awardMonth = null;
-// Elo before each 8 Ball singles game, and each player's rating after each game
+// Elo before and after every singles game (8 Ball and 9 Ball rated separately)
 let _hist = {key: '', v: null};
 function eloHistory(){
   const key = db.matches.length + ':' + db.matches.reduce((a,m) => a + (m.ts||0) + (m.date||'').length, 0) + ':' + db.players.length;
   if (_hist.key === key && _hist.v) return _hist.v;
-  const R = {}, pre = {}, post = {}, get = id => R[id] ?? 1000;
-  sortedMatches().filter(m => gameOf(m)==='8' && !isD(m)).forEach(m => {
-    const a = get(m.w), b = get(m.l), ea = 1/(1+Math.pow(10,(b-a)/400));
+  const RR = {'8': {}, '9': {}}, pre = {}, post = {};
+  sortedMatches().filter(m => !isD(m)).forEach(m => {
+    const R = RR[gameOf(m)], a = R[m.w] ?? 1000, b = R[m.l] ?? 1000, ea = 1/(1+Math.pow(10,(b-a)/400));
     pre[m.id] = {w: a, l: b};
     R[m.w] = a + 32*(1-ea); R[m.l] = b - 32*(1-ea);
     post[m.id] = {w: R[m.w], l: R[m.l]};
@@ -751,15 +754,19 @@ $('#w2').onclick = () => { winner = winner===2 ? null : 2; renderPick(); };
 function matchRow(m, perspective){
   const del = (isAdmin && SHARED || !SHARED ? `<button class="edit" title="Edit game" onclick="editMatch('${m.id}')">✎</button>` : '') + (canDelete(m) ? `<button class="del" title="Delete" onclick="delMatch('${m.id}')">×</button>` : '');
   const link = id => `<span class="pname" onclick="showProfile('${id}')">${esc(pName(id))}</span>`;
+  const H = !isD(m) ? eloHistory() : null, pr = H && H.pre[m.id], po = H && H.post[m.id];
+  const eloLine = side => { if (!pr) return ''; const b = Math.round(pr[side]), a = Math.round(po[side]), d = a - b;
+    return `<div class="elo-chg ${d>=0?'up':'dn'}">Elo ${b} → ${a} (${d>=0?'+':''}${d})</div>`; };
+  const swing = pr ? ` · <span class="elo-chg up" style="display:inline">±${Math.round(po.w - pr.w)} Elo</span>` : '';
   const team = ids => ids.map(link).join(' & ');
   if (perspective){
     const won = wonBy(m, perspective);
     const mine = won ? winIds(m) : loseIds(m), opp = won ? loseIds(m) : winIds(m);
     const partner = mine.filter(x => x!==perspective);
-    return `<div class="list-item"><div><span class="badge ${won?'w':'l'}">${won?'WIN':'LOSS'}</span> ${isD(m) ? `with ${team(partner)} ` : ''}vs ${team(opp)}<div class="muted">${GAME_LABEL[gameOf(m)]}${isD(m)?' Doubles':''} · ${fmtDate(matchDate(m))}${matchTime(m)}</div></div><div style="display:flex">${del}</div></div>`;
+    return `<div class="list-item"><div><span class="badge ${won?'w':'l'}">${won?'WIN':'LOSS'}</span> ${isD(m) ? `with ${team(partner)} ` : ''}vs ${team(opp)}<div class="muted">${GAME_LABEL[gameOf(m)]}${isD(m)?' Doubles':''} · ${fmtDate(matchDate(m))}${matchTime(m)}</div>${eloLine(won ? 'w' : 'l')}</div><div style="display:flex">${del}</div></div>`;
   }
   if (isD(m)) return `<div class="list-item"><div>${team(winIds(m))} <span class="badge w">beat</span> ${team(loseIds(m))}<div class="muted">${GAME_LABEL[gameOf(m)]} Doubles · ${fmtDate(matchDate(m))}${matchTime(m)}</div></div><div style="display:flex">${del}</div></div>`;
-  return `<div class="list-item"><div><span class="pname" onclick="showProfile('${m.w}')">${esc(pName(m.w))}</span> <span class="badge w">beat</span> <span class="pname" onclick="showProfile('${m.l}')">${esc(pName(m.l))}</span><div class="muted">${GAME_LABEL[gameOf(m)]} · ${fmtDate(matchDate(m))}${matchTime(m)}</div></div><div style="display:flex">${del}</div></div>`;
+  return `<div class="list-item"><div><span class="pname" onclick="showProfile('${m.w}')">${esc(pName(m.w))}</span> <span class="badge w">beat</span> <span class="pname" onclick="showProfile('${m.l}')">${esc(pName(m.l))}</span><div class="muted">${GAME_LABEL[gameOf(m)]} · ${fmtDate(matchDate(m))}${matchTime(m)}${swing}</div></div><div style="display:flex">${del}</div></div>`;
 }
 
 function renderRecent(){
@@ -847,6 +854,7 @@ function showProfile(id, keepScroll){
       prtRows.map(([o,r]) => `<tr><td colspan="2" style="text-align:left;font-weight:600">${esc(pName(o))}</td><td>${r.w}</td><td>${r.l}</td><td class="pct">${pct(r.w,r.w+r.l)}</td></tr>`).join('')
     }</tbody></table></div>` : ''}
     <h2>Match History</h2>
+    <p class="muted" style="font-size:12px;margin:-4px 0 8px">Singles games show the Elo rating before → after each game. <button class="info" onclick="showEloInfo()">How is Elo worked out?</button></p>
     <div class="card">${allMs.length ? [...allMs].reverse().map(m => matchRow(m,id)).join('') : `<div class="empty">No games yet.</div>`}</div>
     <div class="row" style="margin-bottom:10px">
       ${canEdit(p) ? `<button class="btn ghost" onclick="renamePlayer('${id}')">✎ Edit Name</button>` : ''}
