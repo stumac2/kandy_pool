@@ -1,4 +1,4 @@
-const CACHE = 'kandy-pool-v48';
+const CACHE = 'kandy-pool-v49';
 const ASSETS = ['./', 'index.html', 'config.js', 'logo.jpg', 'icon-192.png', 'icon-512.png', 'manifest.json', 'qr-join.png', 'tiger-logo.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -18,12 +18,14 @@ self.addEventListener('fetch', e => {
     e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return res; })));
   }
 });
-// Tapping a notification opens (or focuses) the app
+// Tapping a notification opens (or focuses) the app on the right screen and shows the message
 self.addEventListener('notificationclick', e => {
   e.notification.close();
+  const d = e.notification.data || {}, msg = {type: 'kandy-notif', body: e.notification.body || '', go: d.go || 'board'};
+  const url = './?n=' + encodeURIComponent(msg.body) + '&go=' + encodeURIComponent(msg.go);
   e.waitUntil(self.clients.matchAll({type:'window', includeUncontrolled:true}).then(list => {
-    for (const c of list) if ('focus' in c) return c.focus();
-    return self.clients.openWindow('./');
+    for (const c of list) if ('focus' in c){ c.postMessage(msg); return c.focus(); }
+    return self.clients.openWindow(url);
   }));
 });
 
@@ -34,5 +36,5 @@ self.addEventListener('push', e => {
   const n = d.notification || {}, data = d.data || {};
   const title = n.title || data.title || 'Kandy Pool League';
   const body = n.body || data.body || '';
-  e.waitUntil(self.registration.showNotification(title, {body, icon: 'icon-192.png', badge: 'icon-192.png', tag: data.tag || 'kandy-pos', data: {url: data.url || './'}}));
+  e.waitUntil(self.registration.showNotification(title, {body, icon: 'icon-192.png', badge: 'icon-192.png', tag: data.tag || 'kandy-pos', data: {url: data.url || './', go: data.go || 'board'}}));
 });

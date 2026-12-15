@@ -84,9 +84,17 @@ def message(pid, prev_order, order, names, month):
     return f"📉 You've dropped to {ordinal(new)} on the {month} table (was {ordinal(old)}).{tail}"
 
 
+def go_for(tag):
+    if tag.startswith("cup-"): return "cup"
+    if tag.startswith("pos-"): return "month"
+    if tag.startswith(("live-", "follow-")): return "tonight"
+    if tag.startswith("awards-"): return "awards"
+    return "board"
+
+
 def send(token, t, body, tag):
     payload = {"message": {"token": t["token"],
-                           "data": {"title": "Kandy Pool League", "body": body, "url": APP_URL, "tag": tag},
+                           "data": {"title": "Kandy Pool League", "body": body, "url": APP_URL, "tag": tag, "go": go_for(tag)},
                            "webpush": {"headers": {"Urgency": "high", "TTL": "21600"}}}}
     st, d = call(f"https://fcm.googleapis.com/v1/projects/{PROJECT}/messages:send", token, payload, "POST")
     if st == 200:

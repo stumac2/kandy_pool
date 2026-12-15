@@ -1648,7 +1648,7 @@ function closeWhatsNew(){
 $('#editModal').addEventListener('click', e => { if (e.target.id==='editModal' && $('#editSheet .wn')) closeWhatsNew(); });
 
 /* ---------- Auto-update: pick up new versions without a manual restart ---------- */
-const APP_VERSION = 'kandy-pool-v48';   // must match CACHE in sw.js
+const APP_VERSION = 'kandy-pool-v49';   // must match CACHE in sw.js
 async function checkForUpdate(){
   try {
     const t = await (await fetch('sw.js?t=' + Date.now(), {cache: 'no-store'})).text();
@@ -1666,6 +1666,21 @@ async function checkForUpdate(){
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
 setInterval(() => { if (!document.hidden) checkForUpdate(); }, 30 * 60e3);
 setTimeout(checkForUpdate, 3000);
+
+/* ---------- Opened from a notification ---------- */
+function showNotifBanner(body, goTo){
+  if (!body) return;
+  go(goTo === 'cup' ? 'cup' : 'board');
+  if (goTo === 'month'){ period = 'month'; boardMode = 's'; boardGame = '8'; renderBoard(); }
+  $('#posAlert').innerHTML = `<div class="alert"><span style="font-size:20px">🔔</span><span>${esc(body)}</span><button class="x" onclick="this.parentNode.remove()">×</button></div>`;
+  const target = goTo === 'tonight' ? '#tonightWrap' : goTo === 'awards' ? '#awardsCard' : null;
+  setTimeout(() => { if (target && $(target) && $(target).offsetParent) $(target).scrollIntoView({behavior:'smooth', block:'start'}); else window.scrollTo(0,0); }, 600);
+}
+if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'kandy-notif') showNotifBanner(e.data.body, e.data.go); });
+(function(){
+  const q = new URLSearchParams(location.search), n = q.get('n');
+  if (n){ setTimeout(() => showNotifBanner(n, q.get('go') || 'board'), 800); history.replaceState(null, '', location.pathname); }
+})();
 
 /* ---------- Start up ---------- */
 async function startShared(){
