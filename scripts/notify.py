@@ -221,6 +221,13 @@ def main():
     token = None if DRY else auth_token()
     if not DRY:
         print("::notice::Signed in to Firebase with the service account")
+    test = os.environ.get("TEST_PLAYER", "").strip()
+    if test and not DRY:
+        toks = fetch_auth("pushTokens", token)
+        mine = [t for t in toks if test == "all" or t.get("player") == test]
+        n = sum(1 for t in mine if send(token, t, "🧪 Test from the Kandy Pool League – notifications are working! 🎱", "test"))
+        print(f"::notice::Test: {len(toks)} phone(s) signed up in total, {len(mine)} for '{test}', {n} test notification(s) sent")
+        return
     players = fetch_public("players")
     matches = fetch_public("matches")
     names = {p["id"]: p.get("name", p["id"]) for p in players}

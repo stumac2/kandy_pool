@@ -3,7 +3,12 @@ name: Position notifications
 on:
   schedule:
     - cron: "*/10 * * * *"   # every 10 minutes (GitHub may run it a little late)
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "Send a test notification to this player id (or 'all'), then stop"
+        required: false
+        default: ""
   push:
     branches: [main]
     paths: [".github/workflows/notify.yml", "scripts/notify.py"]
@@ -27,6 +32,7 @@ jobs:
       - name: Send notifications
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          TEST_PLAYER: ${{ inputs.test }}
         run: |
           if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then echo "::warning::Secret FIREBASE_SERVICE_ACCOUNT not set yet - skipping"; exit 0; fi
           python scripts/notify.py
