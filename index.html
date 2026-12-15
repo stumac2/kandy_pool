@@ -1634,21 +1634,46 @@ const WHATS_NEW = {
   ]
 };
 function maybeShowWhatsNew(){
-  let seen = null; try { seen = localStorage.getItem('kandyPool.seenWhatsNew'); } catch(e){}
-  if (seen === WHATS_NEW.version) return;
-  if (new URLSearchParams(location.search).has('join')) return; // let new players register first
-  $('#editSheet').innerHTML = `<h3>What's New 🎉</h3><div class="wn"><ul>${WHATS_NEW.items.map(([i,t]) => `<li><span>${i}</span><span>${t}</span></li>`).join('')}</ul></div>
-    <button class="btn gold" onclick="closeWhatsNew()">Let's Play</button>`;
+  const KEY = 'kandyPool.seenNotifPrompt', VER = 'notif-1';
+  let seen = null; try { seen = localStorage.getItem(KEY); } catch(e){}
+  if (seen === VER || pushOn) return;
+  if (new URLSearchParams(location.search).has('join') || new URLSearchParams(location.search).has('n')) return;
+  if ('Notification' in window && Notification.permission === 'denied') return;
+  const iOSnotInstalled = (/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) && !(matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
+  const can = 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
+  const opt = (id, on, t, d) => `<label class="opt"><input type="checkbox" id="${id}" ${on?'checked':''}><span><b>${t}</b><br><span class="muted" style="font-size:12px">${d}</span></span></label>`;
+  const action = !me
+    ? `<p class="muted" style="font-size:13px">First register yourself so we know who you are, then turn notifications on in the Data tab.</p><button class="btn gold" onclick="closeWhatsNew();go('players')">Register Me</button>`
+    : iOSnotInstalled
+    ? `<p class="muted" style="font-size:13px">On iPhone, add the app to your home screen first (tap <b>＋ Add App</b>), open it from there, then turn notifications on in the Data tab.</p><button class="btn gold" onclick="closeWhatsNew();addToHome()">Add to Home Screen</button>`
+    : !can ? `<p class="muted" style="font-size:13px">This browser can't receive notifications. Try Chrome on Android or the home-screen app on iPhone.</p>`
+    : `${opt('np_pos', true, '📈 My table position', 'When you move up or down the monthly table')}
+       ${opt('np_live', true, "🎱 Pool's on at Kandy", 'Once a night, when the first games start')}
+       ${opt('np_aw', true, '🏅 Awards & prizes', 'When you win the league or a monthly award')}
+       ${opt('np_fol', false, '🔔 Players I follow', 'Pick players later from their profile')}
+       <p class="muted" style="font-size:12px;margin:2px 0 0">Kandy Cup players always get "your match is ready".</p>
+       <button class="btn gold" onclick="notifPromptEnable()">🔔 Turn On Notifications</button>`;
+  $('#editSheet').innerHTML = `<h3>Never miss a game 🔔</h3><div class="wn">
+    <p style="font-size:14px;line-height:1.5;margin-bottom:8px">Kandy Pool can send notifications to your phone, even when the app is closed.</p>${action}</div>
+    <button class="btn ghost" onclick="closeWhatsNew()">${me && can && !iOSnotInstalled ? 'Not now' : 'Close'}</button>`;
   $('#editModal').classList.add('show');
 }
+async function notifPromptEnable(){
+  pushPrefs = {...pushPrefs, pos: $('#np_pos').checked, live: $('#np_live').checked, awards: $('#np_aw').checked, fol: $('#np_fol').checked};
+  if (!pushPrefs.pos && !pushPrefs.live && !pushPrefs.awards && !pushPrefs.fol) return toast('Tick at least one option');
+  try { localStorage.setItem('kandyPool.pushPrefs', JSON.stringify(pushPrefs)); } catch(e){}
+  closeWhatsNew(); renderNotify();          // Data tab checkboxes now match the choices
+  if (pushPrefs.fol && !pushPrefs.follow.length && !pushPrefs.pos && !pushPrefs.live && !pushPrefs.awards){ go('more'); return toast('Pick players to follow below'); }
+  await enablePush();
+}
 function closeWhatsNew(){
-  try { localStorage.setItem('kandyPool.seenWhatsNew', WHATS_NEW.version); } catch(e){}
+  try { localStorage.setItem('kandyPool.seenNotifPrompt', 'notif-1'); } catch(e){}
   $('#editModal').classList.remove('show');
 }
 $('#editModal').addEventListener('click', e => { if (e.target.id==='editModal' && $('#editSheet .wn')) closeWhatsNew(); });
 
 /* ---------- Auto-update: pick up new versions without a manual restart ---------- */
-const APP_VERSION = 'kandy-pool-v49';   // must match CACHE in sw.js
+const APP_VERSION = 'kandy-pool-v50';   // must match CACHE in sw.js
 async function checkForUpdate(){
   try {
     const t = await (await fetch('sw.js?t=' + Date.now(), {cache: 'no-store'})).text();
