@@ -676,10 +676,10 @@ function renderBoard(){
   const showElo = boardMode === 's';
   $('#boardNote').innerHTML = (minApplies
     ? `<b>Month, Year and All Time rankings need ${BOARD_MIN_GAMES}+ games.</b> Players with fewer are listed below the line as provisional.<br>`
-    : `Today and Week rank everyone who played.<br>`) + `${key==='pct' && !sortAsc ? 'Ranked by win %, then wins.' : 'Sorted by ' + ({pct:'win %',elo:'Elo rating',games:'games played',wins:'wins',losses:'losses',name:'name'})[key] + '.'} Tap a column heading to sort. 🔥 = win streak.${showElo ? ' <button class="info" onclick="showEloInfo()">What is Elo?</button>' : ''}`;
+    : `Today and Week rank everyone who played.<br>`) + `${key==='pct' && !sortAsc ? 'Ranked by win %, then wins.' : 'Sorted by ' + ({pct:'win %',elo:'Elo rating',games:'games played',wins:'wins',losses:'losses',name:'name'})[key] + '.'} Tap a column heading to sort. 🔥 = 3+ wins in a row, 💣 = 5+.${showElo ? ' <button class="info" onclick="showEloInfo()">What is Elo?</button>' : ''}`;
   if (!db.players.length){ $('#boardCard').innerHTML = `<div class="empty">No players yet.<br><button class="btn small" style="margin-top:12px" onclick="go('players')">Register players</button></div>`; return; }
   if (!qual.length && !prov.length){ $('#boardCard').innerHTML = `<div class="empty">No ${kind} games played ${PERIOD_LABEL[period]} yet.</div>`; return; }
-  const fire = r => { const st = statsFor(r.p.id, null, boardMode); return st.streak[0]==='W' && Number(st.streak.slice(1)) >= 3 ? ` <span class="fire">🔥${st.streak.slice(1)}</span>` : ''; };
+  const fire = r => { const st = statsFor(r.p.id, null, boardMode); const n = st.streak[0]==='W' ? Number(st.streak.slice(1)) : 0; return n >= 3 ? ` <span class="fire" title="${n} wins in a row">${n >= 5 ? '💣' : '🔥'}${n}</span>` : ''; };
   const row = (r, i, provisional) => `<tr class="${r.p.id===me?'me':''}${provisional?' prov':''}"><td>${provisional ? '<span class="rank">–</span>' : `<span class="rank ${i<3 ? 'r'+(i+1) : ''}">${i+1}</span>`}</td>
       <td onclick="showProfile('${r.p.id}')">${esc(r.p.name)}${r.p.id===me?' <span class="muted">(you)</span>':''}${fire(r)}${provisional ? `<div class="togo">${BOARD_MIN_GAMES - r.games} game${BOARD_MIN_GAMES - r.games===1?'':'s'} to go</div>` : ''}</td>
       <td>${r.games}</td><td>${r.wins}</td><td>${r.losses}</td><td class="pct">${pct(r.wins,r.games)}</td>${showElo ? `<td class="elo">${eloOf(r.p.id) ?? '–'}</td>` : ''}</tr>`;
@@ -1673,7 +1673,7 @@ function closeWhatsNew(){
 $('#editModal').addEventListener('click', e => { if (e.target.id==='editModal' && $('#editSheet .wn')) closeWhatsNew(); });
 
 /* ---------- Auto-update: pick up new versions without a manual restart ---------- */
-const APP_VERSION = 'kandy-pool-v50';   // must match CACHE in sw.js
+const APP_VERSION = 'kandy-pool-v51';   // must match CACHE in sw.js
 async function checkForUpdate(){
   try {
     const t = await (await fetch('sw.js?t=' + Date.now(), {cache: 'no-store'})).text();
