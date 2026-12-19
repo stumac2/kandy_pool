@@ -41,6 +41,8 @@ def fetch_auth(coll, token):
     out, page = [], None
     while True:
         st, d = call(f"{BASE}/{coll}?pageSize=300" + (f"&pageToken={page}" if page else ""), token)
+        if st == 429:
+            print("::warning::Firebase read quota exhausted – skipping this run"); raise SystemExit(0)
         if st != 200:
             raise SystemExit(f"read {coll} failed: {st} {d}")
         for doc in d.get("documents", []):
@@ -111,11 +113,13 @@ def welcome_new(token, names):
     """Send a one-off confirmation to phones that just turned notifications on."""
     if DRY:
         return
-    for t in fetch_auth("pushTokens", token):
-        if t.get("welcomed"):
-            continue
+    docs = run_query(token, {"from": [{"collectionId": "pushTokens"}],
+        "where": {"fieldFilter": {"field": {"fieldPath": "welcomed"}, "op": "EQUAL", "value": {"booleanValue": False}}}})
+    for d in docs:
+        t = {k: list(v.values())[0] for k, v in d.get("fields", {}).items()}
+        t["id"] = d["name"].rsplit("/", 1)[-1]
         name = names.get(t.get("player"), "")
-        if send(token, t, f"🎱 Notifications are on{(' for ' + name) if name else ''}! We'll tell you when your place on the monthly table changes.", "welcome"):
+        if send(token, t, f"🎱 Notifications are on{(' for ' + name) if name else ''}! We'll let you know what's happening at the Kandy Pool League.", "welcome"):
             doc = urllib.parse.quote(t["id"], safe="")
             call(f"{BASE}/pushTokens/{doc}?updateMask.fieldPaths=welcomed", token,
                  {"fields": {"welcomed": {"booleanValue": True}}}, "PATCH")
@@ -223,6 +227,47 @@ def send_month_end(pym, players, matches, names, token, tokens):
     print(f"sent {n} month-end notification(s)")
 
 
+def load_state(token):
+    if DRY:
+        try:
+            return json.load(open("/tmp/notify_state.json"))
+        except FileNotFoundError:
+            return {}
+    st, d = call(f"{BASE}/meta/notifyState", token)
+    if st == 429:
+        print("::warning::Firebase read quota exhausted – skipping this run"); raise SystemExit(0)
+    f = d.get("fields", {}) if st == 200 else {}
+    arr = lambda k: [v.get("stringValue") for v in f.get(k, {}).get("arrayValue", {}).get("values", [])]
+    return {"ym": f.get("ym", {}).get("stringValue"), "order": arr("order"), "liveDay": f.get("liveDay", {}).get("stringValue"),
+            "seen": arr("seen"), "cupSent": arr("cupSent"),
+            "lastTs": int(f.get("lastTs", {}).get("integerValue", 0) or 0), "cupStamp": f.get("cupStamp", {}).get("stringValue", "")}
+
+
+def run_query(token, q):
+    st, d = call(f"{BASE}:runQuery", token, {"structuredQuery": q}, "POST")
+    if st == 429:
+        print("::warning::Firebase read quota exhausted – skipping this run"); raise SystemExit(0)
+    if st != 200:
+        raise SystemExit(f"query failed: {st} {d}")
+    return [r["document"] for r in d if "document" in r]
+
+
+def quick_check(token, prev, ym):
+    """A few cheap reads to decide whether anything changed since the last full run."""
+    if not prev.get("ym") or prev.get("ym") != ym or not prev.get("lastTs"):
+        return {"changed": True, "cupStamp": prev.get("cupStamp", "")}
+    new_games = run_query(token, {"from": [{"collectionId": "matches"}], "limit": 1,
+        "where": {"fieldFilter": {"field": {"fieldPath": "ts"}, "op": "GREATER_THAN", "value": {"integerValue": str(prev["lastTs"])}}}})
+    live = run_query(token, {"from": [{"collectionId": "cups"}],
+        "where": {"fieldFilter": {"field": {"fieldPath": "status"}, "op": "EQUAL", "value": {"stringValue": "live"}}}})
+    stamp = ",".join(sorted(c["name"].rsplit("/", 1)[-1] + "@" + c.get("updateTime", "") for c in live))
+    new_tokens = run_query(token, {"from": [{"collectionId": "pushTokens"}], "limit": 1,
+        "where": {"fieldFilter": {"field": {"fieldPath": "welcomed"}, "op": "EQUAL", "value": {"booleanValue": False}}}})
+    changed = bool(new_games) or stamp != prev.get("cupStamp", "") or bool(new_tokens)
+    print(f"quick check: new games={bool(new_games)}, cup change={stamp != prev.get('cupStamp', '')}, new sign-ups={bool(new_tokens)}")
+    return {"changed": changed, "cupStamp": stamp}
+
+
 def main():
     now = datetime.datetime.now(KL) - datetime.timedelta(hours=DAY_START_HOUR)
     ym, month = f"{now:%Y-%m}", f"{now:%B}"
@@ -236,36 +281,31 @@ def main():
         n = sum(1 for t in mine if send(token, t, "🧪 Test from the Kandy Pool League – notifications are working! 🎱", "test"))
         print(f"::notice::Test: {len(toks)} phone(s) signed up in total, {len(mine)} for '{test}', {n} test notification(s) sent")
         return
-    players = fetch_public("players")
-    matches = fetch_public("matches")
+    # ---- cheap check first: only read the whole league when something changed ----
+    prev = load_state(token)
+    quick = None if DRY else quick_check(token, prev, ym)
+    if quick is not None and not quick["changed"]:
+        print("no new games, cup scores or sign-ups – nothing to do")
+        return
+    players = fetch_auth("players", token) if not DRY else fetch_public("players")
+    matches = fetch_auth("matches", token) if not DRY else fetch_public("matches")
     names = {p["id"]: p.get("name", p["id"]) for p in players}
     order = standings(players, matches, ym)
     welcome_new(token, names)
     cup_alerts = cup_ready_alerts(names)
 
-    # previous state
-    if DRY:
-        try:
-            prev = json.load(open("/tmp/notify_state.json"))
-        except FileNotFoundError:
-            prev = {}
-    else:
-        st, d = call(f"{BASE}/meta/notifyState", token)
-        f = d.get("fields", {}) if st == 200 else {}
-        prev = {"ym": f.get("ym", {}).get("stringValue"),
-                "order": [v.get("stringValue") for v in f.get("order", {}).get("arrayValue", {}).get("values", [])],
-                "liveDay": f.get("liveDay", {}).get("stringValue"),
-                "seen": [v.get("stringValue") for v in f.get("seen", {}).get("arrayValue", {}).get("values", [])],
-                "cupSent": [v.get("stringValue") for v in f.get("cupSent", {}).get("arrayValue", {}).get("values", [])]}
-
-    state = {"liveDay": prev.get("liveDay") or "", "seen": prev.get("seen") or [], "cupSent": prev.get("cupSent") or []}
+    state = {"liveDay": prev.get("liveDay") or "", "seen": prev.get("seen") or [], "cupSent": prev.get("cupSent") or [],
+             "lastTs": max([int(m.get("ts") or 0) for m in matches] + [0]),
+             "cupStamp": (quick or {}).get("cupStamp", prev.get("cupStamp") or "")}
 
     def save_state():
         if DRY:
-            json.dump({"ym": ym, "order": order, "liveDay": state["liveDay"], "seen": state["seen"], "cupSent": state["cupSent"]}, open("/tmp/notify_state.json", "w"))
+            json.dump({"ym": ym, "order": order, "liveDay": state["liveDay"], "seen": state["seen"], "cupSent": state["cupSent"], "lastTs": state["lastTs"], "cupStamp": state["cupStamp"]}, open("/tmp/notify_state.json", "w"))
         else:
             body = {"fields": {"ym": {"stringValue": ym},
                                "liveDay": {"stringValue": state["liveDay"]},
+                               "lastTs": {"integerValue": str(state["lastTs"])},
+                               "cupStamp": {"stringValue": state["cupStamp"]},
                                "seen": {"arrayValue": {"values": [{"stringValue": i} for i in state["seen"]]}},
                                "cupSent": {"arrayValue": {"values": [{"stringValue": i} for i in state["cupSent"][-300:]]}},
                                "order": {"arrayValue": {"values": [{"stringValue": i} for i in order]}},
@@ -358,8 +398,7 @@ def main():
         return save_state()
     if prev.get("order") == order:
         print("no table change")
-        if live_sent:
-            save_state()
+        save_state()
         return
 
     msgs = {pid: message(pid, prev["order"], order, names, month) for pid in names}

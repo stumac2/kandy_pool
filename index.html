@@ -1594,7 +1594,8 @@ async function enablePush(){
     if (!token) throw new Error('no token');
     pushPrefs = readPrefs(); try { localStorage.setItem('kandyPool.pushPrefs', JSON.stringify(pushPrefs)); } catch(e){}
     if (!anyPref(pushPrefs)) return toast('Tick at least one option');
-    await fs.setDoc(fs.doc(fsdb,'pushTokens',token), {token, player: me, uid: myUid, since: today(), pos: pushPrefs.pos, live: pushPrefs.live, awards: pushPrefs.awards !== false, follow: pushPrefs.fol ? pushPrefs.follow : []}, {merge: true});
+    const isNew = !(localStorage.getItem('kandyPool.pushToken') === token);
+    await fs.setDoc(fs.doc(fsdb,'pushTokens',token), {token, player: me, uid: myUid, since: today(), ...(isNew ? {welcomed: false} : {}), pos: pushPrefs.pos, live: pushPrefs.live, awards: pushPrefs.awards !== false, follow: pushPrefs.fol ? pushPrefs.follow : []}, {merge: true});
     try { localStorage.setItem('kandyPool.pushToken', token); } catch(e){}
     pushOn = true; toast('Notifications on – a confirmation will arrive within 10–15 min'); renderNotify();
   } catch(e){ console.error(e); toast('Could not turn on notifications'); renderNotify(); }
@@ -1673,7 +1674,7 @@ function closeWhatsNew(){
 $('#editModal').addEventListener('click', e => { if (e.target.id==='editModal' && $('#editSheet .wn')) closeWhatsNew(); });
 
 /* ---------- Auto-update: pick up new versions without a manual restart ---------- */
-const APP_VERSION = 'kandy-pool-v51';   // must match CACHE in sw.js
+const APP_VERSION = 'kandy-pool-v52';   // must match CACHE in sw.js
 async function checkForUpdate(){
   try {
     const t = await (await fetch('sw.js?t=' + Date.now(), {cache: 'no-store'})).text();
