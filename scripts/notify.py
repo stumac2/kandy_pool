@@ -7,7 +7,7 @@ print what would be sent without credentials (reads public data, uses a local st
 """
 import json, os, sys, urllib.request, urllib.error, urllib.parse, datetime
 sys.path.insert(0, os.path.dirname(__file__))
-from backup import fetch as fetch_public, match_date, KL, DAY_START_HOUR, MIN_GAMES, month_awards, month_winner, AWARDS
+from backup import fetch as fetch_public, val, match_date, KL, DAY_START_HOUR, MIN_GAMES, month_awards, month_winner, AWARDS
 
 PROJECT = "kandy-pool"
 BASE = f"https://firestore.googleapis.com/v1/projects/{PROJECT}/databases/(default)/documents"
@@ -46,7 +46,7 @@ def fetch_auth(coll, token):
         if st != 200:
             raise SystemExit(f"read {coll} failed: {st} {d}")
         for doc in d.get("documents", []):
-            rec = {k: list(v.values())[0] for k, v in doc.get("fields", {}).items()}
+            rec = {k: val(v) for k, v in doc.get("fields", {}).items()}
             rec["id"] = doc["name"].rsplit("/", 1)[-1]
             out.append(rec)
         page = d.get("nextPageToken")
@@ -116,7 +116,7 @@ def welcome_new(token, names):
     docs = run_query(token, {"from": [{"collectionId": "pushTokens"}],
         "where": {"fieldFilter": {"field": {"fieldPath": "welcomed"}, "op": "EQUAL", "value": {"booleanValue": False}}}})
     for d in docs:
-        t = {k: list(v.values())[0] for k, v in d.get("fields", {}).items()}
+        t = {k: val(v) for k, v in d.get("fields", {}).items()}
         t["id"] = d["name"].rsplit("/", 1)[-1]
         name = names.get(t.get("player"), "")
         if send(token, t, f"🎱 Notifications are on{(' for ' + name) if name else ''}! We'll let you know what's happening at the Kandy Pool League.", "welcome"):
