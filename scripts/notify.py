@@ -264,7 +264,7 @@ def quick_check(token, prev, ym):
     new_tokens = run_query(token, {"from": [{"collectionId": "pushTokens"}], "limit": 1,
         "where": {"fieldFilter": {"field": {"fieldPath": "welcomed"}, "op": "EQUAL", "value": {"booleanValue": False}}}})
     changed = bool(new_games) or stamp != prev.get("cupStamp", "") or bool(new_tokens)
-    print(f"quick check: new games={bool(new_games)}, cup change={stamp != prev.get('cupStamp', '')}, new sign-ups={bool(new_tokens)}")
+    print(f"::notice::quick check: new games={bool(new_games)}, cup change={stamp != prev.get('cupStamp', '')}, new sign-ups={bool(new_tokens)}")
     return {"changed": changed, "cupStamp": stamp}
 
 
@@ -285,8 +285,9 @@ def main():
     prev = load_state(token)
     quick = None if DRY else quick_check(token, prev, ym)
     if quick is not None and not quick["changed"]:
-        print("no new games, cup scores or sign-ups – nothing to do")
+        print("::notice::no new games, cup scores or sign-ups – nothing to do")
         return
+    if not DRY: print("::notice::full read of the league")
     players = fetch_auth("players", token) if not DRY else fetch_public("players")
     matches = fetch_auth("matches", token) if not DRY else fetch_public("matches")
     names = {p["id"]: p.get("name", p["id"]) for p in players}
