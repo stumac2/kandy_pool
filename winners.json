@@ -1,1 +1,50 @@
-{}
+{
+ "2026-12": {
+  "8": {
+   "id": "erikphuah",
+   "name": "Erik Phuah",
+   "wins": 28,
+   "losses": 10,
+   "games": 38
+  },
+  "9": null,
+  "awards": [
+   {
+    "key": "giant",
+    "id": "oshany-papi",
+    "name": "Oshan",
+    "detail": "7 wins over higher-rated players"
+   },
+   {
+    "key": "upset",
+    "id": "oshany-papi",
+    "name": "Oshan",
+    "detail": "beat Stuart (279 Elo higher) on Dec 25, 2026"
+   },
+   {
+    "key": "streak",
+    "id": "erikphuah",
+    "name": "Erik Phuah",
+    "detail": "9 wins in a row"
+   },
+   {
+    "key": "improved",
+    "id": "david-griffiths",
+    "name": "Mr Dave",
+    "detail": "+194 Elo this month"
+   },
+   {
+    "key": "iron",
+    "id": "scott",
+    "name": "Scott",
+    "detail": "63 games played"
+   },
+   {
+    "key": "rookie",
+    "id": "erikphuah",
+    "name": "Erik Phuah",
+    "detail": "74% win rate from 38 games, first month at Kandy"
+   }
+  ]
+ }
+}
